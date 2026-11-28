@@ -31,6 +31,7 @@ from typing import Annotated, ClassVar
 from httk.core import (
     IdentitySkip,
     Indexed,
+    Inline,
     PropertyDefinition,
     RunEdge,
     StorageInfo,
@@ -82,7 +83,9 @@ class AtomicForceRecord(TypedRecord):
     __httk_stored_properties__: ClassVar[Mapping[str, StoredPropertyProjection]] = __httk_typed_record__.projections()
 
     atomic_force: tuple[float, ...]
-    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()
+    product_of: Annotated[
+        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()
+    ] = ()
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)
@@ -121,7 +124,9 @@ class CartesianSiteForcesRecord(TypedRecord):
     __httk_stored_properties__: ClassVar[Mapping[str, StoredPropertyProjection]] = __httk_typed_record__.projections()
 
     cartesian_site_forces: tuple[float, ...]
-    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()
+    product_of: Annotated[
+        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()
+    ] = ()
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)
@@ -154,7 +159,9 @@ class EnthalpyRecord(TypedRecord):
     __httk_stored_properties__: ClassVar[Mapping[str, StoredPropertyProjection]] = __httk_typed_record__.projections()
 
     enthalpy: float
-    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()
+    product_of: Annotated[
+        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()
+    ] = ()
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)
@@ -186,7 +193,9 @@ class KineticEnergyRecord(TypedRecord):
     __httk_stored_properties__: ClassVar[Mapping[str, StoredPropertyProjection]] = __httk_typed_record__.projections()
 
     kinetic_energy: float
-    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()
+    product_of: Annotated[
+        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()
+    ] = ()
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)
@@ -219,7 +228,9 @@ class PotentialEnergyRecord(TypedRecord):
     __httk_stored_properties__: ClassVar[Mapping[str, StoredPropertyProjection]] = __httk_typed_record__.projections()
 
     potential_energy: float
-    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()
+    product_of: Annotated[
+        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()
+    ] = ()
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)
@@ -251,7 +262,9 @@ class PressureRecord(TypedRecord):
     __httk_stored_properties__: ClassVar[Mapping[str, StoredPropertyProjection]] = __httk_typed_record__.projections()
 
     pressure: float
-    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()
+    product_of: Annotated[
+        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()
+    ] = ()
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)
@@ -283,7 +296,9 @@ class StressTensorRecord(TypedRecord):
     __httk_stored_properties__: ClassVar[Mapping[str, StoredPropertyProjection]] = __httk_typed_record__.projections()
 
     stress_tensor: tuple[float, ...]
-    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()
+    product_of: Annotated[
+        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()
+    ] = ()
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)
@@ -315,7 +330,9 @@ class TemperatureRecord(TypedRecord):
     __httk_stored_properties__: ClassVar[Mapping[str, StoredPropertyProjection]] = __httk_typed_record__.projections()
 
     temperature: float
-    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()
+    product_of: Annotated[
+        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()
+    ] = ()
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)
@@ -347,7 +364,9 @@ class VolumeRecord(TypedRecord):
     __httk_stored_properties__: ClassVar[Mapping[str, StoredPropertyProjection]] = __httk_typed_record__.projections()
 
     volume: float
-    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()
+    product_of: Annotated[
+        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()
+    ] = ()
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)

@@ -28,7 +28,7 @@ from .curation import _check_text, _check_timestamp
 from .entry_records import _projection
 from .files import FileRecord
 from .report import _contexts
-from .storage import IdentitySkip, Indexed, KeepStored, StorageInfo, StoredPropertyProjection, Unique
+from .storage import IdentitySkip, Indexed, Inline, KeepStored, StorageInfo, StoredPropertyProjection, Unique
 
 IMPORTS_DEFINITION_ID = "https://schemas.httk.org/defs/v0.1/entrytypes/imports"
 IMPORT_STATUSES = ("imported", "failed", "excluded")
@@ -144,7 +144,7 @@ class ImportRecord:
     status: str
     source_item: str | None = None
     source_file: FileRecord | None = None
-    reports: tuple[ImportReport, ...] = ()
+    reports: Annotated[tuple[ImportReport, ...], Inline()] = ()
     error: str | None = None
     repaired: bool = False
     imported_at: Annotated[datetime.datetime | None, IdentitySkip(), KeepStored()] = field(default=None, compare=False)

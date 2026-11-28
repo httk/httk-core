@@ -15,7 +15,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, fields
 from typing import Annotated, Any, ClassVar, Self
 
-from .storage import IdentitySkip, Indexed, StorageInfo, StrongLink, Unique
+from .storage import IdentitySkip, Indexed, Inline, StorageInfo, StrongLink, Unique
 
 RUNS_DEFINITION_ID = "https://schemas.httk.org/defs/v0.1/entrytypes/runs"
 _TIMESTAMP_FIELDS = frozenset({"last_modified", "started_at", "finished_at"})
@@ -159,9 +159,11 @@ class Run:
 
     workflow_declaration_uri: str | None = None
     workflow_definition_uri: str | None = None
-    inputs: Annotated[tuple[RunEdge, ...], StrongLink("has_input", reverse="is_input", role="input")] = ()
-    artifacts: Annotated[tuple[RunEdge, ...], StrongLink("has_artifact", reverse="is_artifact", role="artifact")] = ()
-    outputs: Annotated[tuple[RunEdge, ...], StrongLink("has_output", reverse="is_output", role="output")] = ()
+    inputs: Annotated[tuple[RunEdge, ...], StrongLink("has_input", reverse="is_input", role="input"), Inline()] = ()
+    artifacts: Annotated[
+        tuple[RunEdge, ...], StrongLink("has_artifact", reverse="is_artifact", role="artifact"), Inline()
+    ] = ()
+    outputs: Annotated[tuple[RunEdge, ...], StrongLink("has_output", reverse="is_output", role="output"), Inline()] = ()
     source_id: Annotated[str | None, Indexed()] = field(default=None)
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)

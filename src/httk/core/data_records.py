@@ -11,7 +11,7 @@ from .definition_ids import AVERAGE_TOTAL_ENERGY, TOTAL_ENERGY
 from .property_definitions import PropertyDefinition
 from .provenance import RunEdge, _edges
 from .register.schemas import load_property_definition
-from .storage import IdentitySkip, Indexed, StorageInfo, StrongLink, Unique, stored_property
+from .storage import IdentitySkip, Indexed, Inline, StorageInfo, StrongLink, Unique, stored_property
 from .storage.stored_properties import QueryContext, QueryExpression, StoredPropertyProjection
 
 RECORDS_DEFINITION_ID = "https://schemas.httk.org/defs/v0.1/entrytypes/records"
@@ -131,7 +131,9 @@ class DataRecord:
     definition_id: str
     name: str
     value_json: str
-    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()
+    product_of: Annotated[
+        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()
+    ] = ()
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)
@@ -234,7 +236,9 @@ class DerivedDataRecord:
     derivation: str
     name: str
     value_json: str
-    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()
+    product_of: Annotated[
+        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()
+    ] = ()
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)
@@ -361,7 +365,9 @@ class TotalEnergyRecord:
     }
 
     total_energy: float
-    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()
+    product_of: Annotated[
+        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()
+    ] = ()
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)
@@ -456,7 +462,9 @@ class AverageTotalEnergyRecord:
     }
 
     average_total_energy: float
-    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()
+    product_of: Annotated[
+        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()
+    ] = ()
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)

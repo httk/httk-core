@@ -3,9 +3,9 @@
 from collections.abc import Iterable, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
-from typing import Any, ClassVar, Self, cast
+from typing import Annotated, Any, ClassVar, Self, cast
 
-from .storage import StorageInfo
+from .storage import Inline, StorageInfo
 from .validation.iris import is_absolute_iri as _is_absolute_iri
 from .validation.iris import is_root_relative_url as _is_root_relative_url
 
@@ -132,7 +132,7 @@ class Dataset:
     description: str
     publisher_id: str
     publisher_name: str
-    distributions: tuple[DatasetDistribution, ...] = ()
+    distributions: Annotated[tuple[DatasetDistribution, ...], Inline()] = ()
 
     def __post_init__(self) -> None:
         for field_name in _DATASET_REQUIRED_FIELD_NAMES:

@@ -17,6 +17,7 @@ from .entry_types import Reference
 from .storage import (
     IdentitySkip,
     Indexed,
+    Inline,
     QueryContext,
     QueryExpression,
     StorageInfo,
@@ -145,8 +146,8 @@ class ReferenceRecord(Reference):
     immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)
     last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)
     # Stored person children replace the generated, non-storable ``Mapping`` items.
-    authors: tuple[PersonRecord, ...] | None = None  # type: ignore[assignment]  # pyright: ignore[reportIncompatibleVariableOverride]
-    editors: tuple[PersonRecord, ...] | None = None  # type: ignore[assignment]  # pyright: ignore[reportIncompatibleVariableOverride]
+    authors: Annotated[tuple[PersonRecord, ...] | None, Inline()] = None  # type: ignore[assignment]  # pyright: ignore[reportIncompatibleVariableOverride]
+    editors: Annotated[tuple[PersonRecord, ...] | None, Inline()] = None  # type: ignore[assignment]  # pyright: ignore[reportIncompatibleVariableOverride]
     id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)
 
     def __post_init__(self) -> None:

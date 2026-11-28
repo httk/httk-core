@@ -49,7 +49,9 @@ _STANDARD_PARAMS = (
 )
 
 _STANDARD_FIELDS = (
-    '    product_of: Annotated[tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject")] = ()',
+    "    product_of: Annotated[",
+    '        tuple[RunEdge, ...], StrongLink("product_of", reverse="has_product", role="subject"), Inline()',
+    "    ] = ()",
     "    id: Annotated[str | None, IdentitySkip(), Indexed()] = field(default=None, compare=False)",
     "    immutable_id: Annotated[str | None, IdentitySkip(), Unique()] = field(default=None, compare=False)",
     "    last_modified: Annotated[datetime.datetime | None, IdentitySkip()] = field(default=None, compare=False)",
@@ -241,6 +243,7 @@ def generate_typed_records(
         "    IdentitySkip,",
         *(["    IdentitySkipWhenNone,"] if any(spec.count_name for spec in specs) else []),
         "    Indexed,",
+        "    Inline,",
         "    PropertyDefinition,",
         "    RunEdge,",
         "    StorageInfo,",
