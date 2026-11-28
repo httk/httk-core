@@ -1,8 +1,8 @@
 """Stdlib-only storage records for OPTIMADE ``files`` entries.
 
 ``FileRecord`` stores file metadata and a flat ``sha256`` digest. Files are
-deduplicated by content: identity is the media type, the httk format name when
-set, and the SHA-256 digest, so every path to the same bytes is one entry.
+deduplicated by content: identity is the httk format name when set and the
+SHA-256 digest, so every path to the same bytes is one entry.
 A record with ``url=None`` names content whose bytes are lost (known only by
 digest) and serves its ``url`` as an RFC 6920 ``ni:///sha-256;...`` URI.
 The mapping-valued ``checksums`` field is skipped because SQL storage cannot
@@ -47,13 +47,13 @@ _COMPRESSION_MEDIA_TYPES = {
 class FileRecord(File):
     """Store one OPTIMADE ``files`` entry with content identity metadata.
 
-    A file record is identified by its content: the media type, the httk
-    ``format`` name when set, and the SHA-256 digest of the bytes. URL and name
+    A file record is identified by its content: the httk ``format`` name when
+    set and the SHA-256 digest of the bytes. URL and name
     remain required positional fields, but they only say where the bytes
     currently live and are excluded from content identity; a record may be
     re-pointed to any copy whose bytes still match ``sha256``, and the same
     bytes used in many places are one entry. The human-readable and immutable
-    identifiers, size, version, description, timestamps, and other metadata
+    identifiers, size, media type, version, description, timestamps, and other metadata
     are excluded from content identity as well, and so is ``content_sha256``,
     the digest of the decompressed bytes of a compressed file. A repeated save of the same
     content keeps each stored non-null location and metadata value and fills
@@ -71,7 +71,7 @@ class FileRecord(File):
     :param last_modified: The optional timezone-aware metadata timestamp.
     :param url_stable_until: The optional URL stability deadline.
     :param size: The file size in bytes, if known.
-    :param media_type: The file MIME type; ``"application/octet-stream"`` when nothing more specific is known.
+    :param media_type: The file MIME type, or None when unknown.
     :param version: The file version, if known.
     :param modification_timestamp: The optional content modification timestamp.
     :param description: An optional free-form file description.
@@ -104,7 +104,7 @@ class FileRecord(File):
         default=None, compare=False
     )
     size: Annotated[int | None, IdentitySkip(), KeepStored()] = None
-    media_type: str = "application/octet-stream"
+    media_type: Annotated[str | None, IdentitySkip(), KeepStored()] = None
     version: Annotated[str | None, IdentitySkip(), KeepStored()] = None
     modification_timestamp: Annotated[datetime.datetime | None, IdentitySkip(), KeepStored()] = field(
         default=None, compare=False
@@ -145,7 +145,7 @@ class FileRecord(File):
 
         ``size`` and ``sha256`` describe the bytes on disk. A file whose name
         ends in a registered compression suffix gets the compression's media
-        type, whatever *media_type* says, and the ``content_sha256`` of its
+        type (None for a codec without one), whatever *media_type* says, and the ``content_sha256`` of its
         decompressed bytes, computed without a size bound; a file that fails
         to decompress raises the codec's own exception (e.g. zstd's
         ``ZstdError``).
@@ -153,7 +153,7 @@ class FileRecord(File):
         :param path: The file to describe.
         :param url: Where the bytes are stored, or None when they are lost.
         :param name: The record name; the base name of *path* when None.
-        :param media_type: The media type of an uncompressed file; ``"application/octet-stream"`` when None.
+        :param media_type: The media type of an uncompressed file; None when unknown.
         :param format: The httk reader format name, passed through.
         :return: The file record.
         :raises OSError: If *path* cannot be read.
@@ -165,12 +165,12 @@ class FileRecord(File):
 
         codec = codec_for_name(file.name)
         if codec is not None:
-            media_type = _COMPRESSION_MEDIA_TYPES.get(codec.name, "application/octet-stream")
+            media_type = _COMPRESSION_MEDIA_TYPES.get(codec.name)
         return cls(
             url,
             file.name if name is None else name,
             size=file.stat().st_size,
-            media_type="application/octet-stream" if media_type is None else media_type,
+            media_type=media_type,
             sha256=sha256_file(file),
             content_sha256=content_sha256_file(file),
             format=format,

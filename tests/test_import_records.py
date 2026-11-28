@@ -184,7 +184,7 @@ def test_content_identity_golden_pins() -> None:
     # A changed value means a storage-identity break.
     pins = {
         _REPORTS[0]: "d05f0afbc6b8553b30ed023ae3d53f6f87c4d0920909ea6d5ae19789d3fdc773",
-        _imported(): "1e5f82845514a4f6f697e006ab2f3be5785ba500b501e758528ce2fa3160f1a4",
+        _imported(): "641f771ac653d0cae0408f3fcd1b08043db22355a8d39b0617c9fc4853e116b7",
         _failed(): "770a0eded60da5c3a27722131f5a1811f4813fc15da4bff729f72e5fadd432ad",
     }
     for record, pin in pins.items():

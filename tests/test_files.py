@@ -36,7 +36,7 @@ def _record(**metadata: object) -> FileRecord:
 def test_file_record_content_id_and_metadata_exclusion() -> None:
     record = _record()
     # A changed value means a storage-identity break.
-    assert content_id(record) == "241443b4f45978c6fea225793f63543cafaea989699b8f46b6f44b5b103a061f"
+    assert content_id(record) == "ebc2d0bd3686c597f59c4d5ab4289f1108a4b35d5f66ef77ecca61971601f0a1"
     assert record.id is None
     assert record.type == "files"
     metadata = {
@@ -52,6 +52,7 @@ def test_file_record_content_id_and_metadata_exclusion() -> None:
     }
     assert content_id(_record(**metadata)) == content_id(record)
     assert content_id(replace(record, size=1, version="v2", description="Another")) == content_id(record)
+    assert content_id(replace(record, media_type=None)) == content_id(record)
 
     identified = replace(record, id="logical", immutable_id="immutable")
     assert identified.id == "logical"
@@ -64,12 +65,15 @@ def test_file_record_content_id_and_metadata_exclusion() -> None:
 def test_file_record_identity_is_content_not_location() -> None:
     digest = "ab" * 32
     first = FileRecord(url="a", name="x", sha256=digest)
-    assert first.media_type == "application/octet-stream"
+    assert first.media_type is None
     assert first.format is None
     assert content_id(first) == content_id(FileRecord(url="b", name="y", sha256=digest))
     assert content_id(replace(first, url="c", name="z")) == content_id(first)
     assert content_id(replace(first, sha256="cd" * 32)) != content_id(first)
-    assert content_id(replace(first, media_type="text/plain")) != content_id(first)
+    assert content_id(replace(first, media_type="text/plain")) == content_id(first)
+    assert content_id(replace(first, media_type="chemical/x-cif", format="cif")) == content_id(
+        replace(first, media_type="text/plain", format="cif")
+    )
     assert content_id(replace(first, format="poscar")) != content_id(first)
     assert content_id(replace(first, format="poscar")) != content_id(replace(first, format="cif"))
     with pytest.raises(TypeError, match="sha256"):
@@ -190,7 +194,7 @@ def test_file_record_from_file(tmp_path: Path) -> None:
     path.write_bytes(plain)
     record = FileRecord.from_file(path, "run/POSCAR")
     assert record == FileRecord("run/POSCAR", "POSCAR", size=len(plain), sha256=hashlib.sha256(plain).hexdigest())
-    assert record.media_type == "application/octet-stream"
+    assert record.media_type is None
     assert record.content_sha256 is None
     explicit = FileRecord.from_file(str(path), None, media_type="text/plain", format="poscar")
     assert (explicit.url, explicit.media_type, explicit.format) == (None, "text/plain", "poscar")
