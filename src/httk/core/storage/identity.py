@@ -64,6 +64,7 @@ import json
 import math
 import types
 from collections.abc import Callable, Mapping
+from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated, Any, Union, get_args, get_origin, get_type_hints
 
 from httk.core._sentinel import MISSING as _MISSING
@@ -86,10 +87,48 @@ STORAGE_RECORD_ATTRIBUTE = "__httk_storage_record__"
 CANONICAL_SOURCE_ATTRIBUTE = "__httk_canonical_source__"
 CANONICAL_PROJECT_ATTRIBUTE = "__httk_project__"
 _canonical_encoders: dict[type[Any], Callable[[Any], Any]] = {}
-# Process-local identity token for all content-id caches.  It is replaced on
-# encoder registration, and identity comparison also invalidates pickled
-# cache entries after unpickling.
-_canonical_epoch = object()
+try:
+    # Value rules have changed within canonical version 2, so a pickled cache
+    # from another release must miss even when the registries match.
+    _CODE_VERSION = f"httk-core=={version('httk-core')}"
+except PackageNotFoundError:
+    _CODE_VERSION = "httk-core==unknown"
+
+
+class _Epoch:
+    """Identity token for content-id caches, tagged with the code and registry it was made under.
+
+    :param fingerprint: An explicit fingerprint; by default the current one.
+    """
+
+    __slots__ = ("fingerprint",)
+
+    def __init__(self, fingerprint: tuple[str, ...] | None = None) -> None:
+        if fingerprint is None:
+            names = sorted(f"{t.__module__}.{t.__qualname__}" for t in _canonical_encoders)
+            fingerprint = (_CODE_VERSION, *names)
+        self.fingerprint = fingerprint
+
+    def __reduce__(self) -> tuple[Callable[[tuple[str, ...]], "_Epoch"], tuple[tuple[str, ...]]]:
+        return _revive_epoch, (self.fingerprint,)
+
+
+def _revive_epoch(fingerprint: tuple[str, ...]) -> _Epoch:
+    """Map an unpickled epoch to the current one when code and registry match."""
+    current = _canonical_epoch  # read once: a concurrent registration may replace it
+    if fingerprint == current.fingerprint:
+        return current
+    return _Epoch(fingerprint)
+
+
+# Identity token for all content-id caches, always compared with ``is``.  It is
+# replaced on encoder registration, which invalidates every in-process cache.
+# A pickled or deep-copied cache (e.g. computed in a bulk-ingest worker)
+# revives to the current epoch only when the unpickling process runs the same
+# httk-core version with the same registered encoder types by module-qualified
+# name; otherwise it revives to a fresh epoch that matches nothing.  Different
+# encoder code under the same type names is not detected.
+_canonical_epoch = _Epoch()
 _CACHE_ATTRIBUTE = "_httk_cached_content_ids"
 _VIEW_TYPE: type[Any] | None = None
 
@@ -131,7 +170,7 @@ def register_canonical_encoder(python_type: type[Any], encoder: Callable[[Any], 
         raise ValueError(f"canonical encoder is already registered for {python_type!r}")
     _canonical_encoders[python_type] = encoder
     global _canonical_epoch
-    _canonical_epoch = object()
+    _canonical_epoch = _Epoch()
 
 
 def resolve_storage_record(source: Any, *, as_record: type[Any] | None = None) -> type[Any]:
@@ -373,8 +412,10 @@ def _trusted_content_id(
     Storage integrations may call this private entry point when their
     projector is pure memoization of :func:`project_storage_record`.  Such a
     projector must preserve deterministic output for the immutable lifetime of
-    each source.  The cache is process-local, object-owned, epoch-invalidated,
-    and never installed on :class:`httk.core.views.View` instances.
+    each source.  The cache is object-owned, epoch-invalidated, and never
+    installed on :class:`httk.core.views.View` instances.  It survives pickling
+    and copying only into a process with the same *httk-core* version and the
+    same canonical-encoder types registered.
     """
     epoch = _canonical_epoch
     target = resolve_storage_record(obj, as_record=as_record)
@@ -415,7 +456,7 @@ def _cache_shape(value: Any) -> tuple[object, dict[type[Any], str]] | None:
 def _cache_lookup(
     source: Any,
     record_type: type[Any],
-    epoch: object,
+    epoch: _Epoch,
     *,
     view_checked: bool = False,
 ) -> str | None:
@@ -433,7 +474,7 @@ def _cache_lookup(
 
 def _install_cache(
     source: Any,
-    epoch: object,
+    epoch: _Epoch,
     entries: Mapping[type[Any], str],
     *,
     view_checked: bool = False,
@@ -470,7 +511,7 @@ class _Encoder:
         projector: Callable[[type[Any], Any], Mapping[str, object]],
         *,
         cache_enabled: bool = False,
-        epoch: object | None = None,
+        epoch: _Epoch | None = None,
         extras: Mapping[str, object] | None = None,
     ) -> None:
         self._projector = projector

@@ -1,9 +1,11 @@
 import base64
 import concurrent.futures
+import copy
 import datetime
 import decimal
 import json
 import math
+import multiprocessing
 import os
 import pickle
 import random
@@ -469,10 +471,39 @@ def test_views_are_valid_sources_but_never_cache_carriers() -> None:
     assert not hasattr(view, "_httk_cached_content_ids")
 
 
-def test_epoch_replaces_stale_cache_and_pickle_miss_is_replaced() -> None:
+def _canonical_json_calls(monkeypatch: pytest.MonkeyPatch, source: object) -> int:
+    """Return how many canonical JSON documents ``content_id(source)`` renders."""
+    calls = 0
+    original = identity_module._canonical_json
+
+    def counted(value: Any) -> str:
+        nonlocal calls
+        calls += 1
+        return original(value)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(identity_module, "_canonical_json", counted)
+        content_id(source)
+    return calls
+
+
+def _worker_content_id(value: int) -> _PickleRecord:
+    record = _PickleRecord(value)
+    content_id(record)
+    return record
+
+
+def test_epoch_replaces_stale_cache_and_pickle_round_trip_keeps_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     record = _PickleRecord(11)
     content_id(record)
     old = cast(Any, record)._httk_cached_content_ids
+    before_registration = pickle.dumps(record)
+
+    # Same registry: the unpickled cache revives to the current epoch and hits.
+    same = pickle.loads(before_registration)
+    assert cast(Any, same)._httk_cached_content_ids[0] is identity_module._canonical_epoch
+    assert _canonical_json_calls(monkeypatch, same) == 0
+    assert _canonical_json_calls(monkeypatch, copy.deepcopy(record)) == 0
 
     class EpochLeaf:
         pass
@@ -481,28 +512,61 @@ def test_epoch_replaces_stale_cache_and_pickle_miss_is_replaced() -> None:
     assert content_id(record) == content_id(_PickleRecord(11))
     assert cast(Any, record)._httk_cached_content_ids is not old
 
-    pickled = pickle.loads(pickle.dumps(record))
+    # Pickled before the registration, loaded after it: the fingerprint differs.
+    pickled = pickle.loads(before_registration)
     stale = cast(Any, pickled)._httk_cached_content_ids
-    content_id(pickled)
-    assert pickled._httk_cached_content_ids is not stale
+    assert stale[0] is not identity_module._canonical_epoch
+    assert _canonical_json_calls(monkeypatch, pickled) == 1
+    assert cast(Any, pickled)._httk_cached_content_ids is not stale
+    # The stale pickle container was replaced rather than left in place.
+    assert _canonical_json_calls(monkeypatch, pickled) == 0
 
-    calls = 0
-    original = identity_module._canonical_json
 
-    def counted(value):
-        nonlocal calls
-        calls += 1
-        return original(value)
+def test_pickled_cache_from_other_registry_misses(monkeypatch: pytest.MonkeyPatch) -> None:
+    class ElsewhereLeaf:
+        pass
 
-    # The first call after installation is a cache hit, so no canonical JSON
-    # is rendered; this specifically checks that the stale pickle container was
-    # replaced rather than left in place.
-    identity_module._canonical_json = counted
-    try:
-        content_id(pickled)
-    finally:
-        identity_module._canonical_json = original
-    assert calls == 0
+    with monkeypatch.context() as patch:
+        # Simulate a worker that had one more encoder registered than this process.
+        patch.setattr(
+            identity_module,
+            "_canonical_encoders",
+            {**identity_module._canonical_encoders, ElsewhereLeaf: lambda value: 0},
+        )
+        patch.setattr(identity_module, "_canonical_epoch", identity_module._Epoch())
+        record = _PickleRecord(12)
+        content_id(record)
+        payload = pickle.dumps(record)
+    loaded = pickle.loads(payload)
+    assert cast(Any, loaded)._httk_cached_content_ids[0] is not identity_module._canonical_epoch
+    assert _canonical_json_calls(monkeypatch, loaded) == 1
+
+
+def test_stale_epoch_revival_never_iterates_the_registry(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Unreadable(dict):
+        def __iter__(self):
+            raise AssertionError("registry iterated during unpickling")
+
+    # Another release's cache: it misses, and reviving it must not touch the
+    # registry, which a concurrent registration may be mutating.
+    payload = pickle.dumps(identity_module._Epoch(("httk-core==0.0.0",)))
+    monkeypatch.setattr(identity_module, "_canonical_encoders", Unreadable())
+    revived = pickle.loads(payload)
+    assert revived.fingerprint == ("httk-core==0.0.0",)
+    assert revived is not identity_module._canonical_epoch
+
+
+def test_worker_process_content_id_cache_survives_pickling(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Earlier tests in this process register local encoder classes; present the
+    # empty registry a freshly spawned interpreter has.
+    monkeypatch.setattr(identity_module, "_canonical_encoders", {})
+    monkeypatch.setattr(identity_module, "_canonical_epoch", identity_module._Epoch())
+    with concurrent.futures.ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
+        record = pool.submit(_worker_content_id, 13).result()
+    # The child's registry is empty too, so only the code version is fingerprinted.
+    assert cast(Any, record)._httk_cached_content_ids[0].fingerprint == (identity_module._CODE_VERSION,)
+    assert _canonical_json_calls(monkeypatch, record) == 0
+    assert content_id(record) == content_id(_PickleRecord(13))
 
 
 def test_late_annotation_resolution_does_not_install_fallback_cache() -> None:
