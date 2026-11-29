@@ -64,6 +64,7 @@ __all__ = [
     "Indexed",
     "Inline",
     "KeepStored",
+    "Large",
     "Related",
     "Shape",
     "Skip",
@@ -141,6 +142,18 @@ class Inline:
     Each row carries the element dataclass's own columns; elements have no
     identity of their own and are never shared. Storage layout only: content
     identity ignores the marker.
+    """
+
+
+@dataclass(frozen=True)
+class Large:
+    """Field marker: a ``str`` or ``bytes`` field whose values may be large.
+
+    Storage layers store the value compressed: SQL backends in chunks of
+    bounded size, so no single stored row grows with the value, and MongoDB as
+    one compressed value, bounded by the document size limit. The field cannot
+    be indexed, filtered or projected in queries; fetch the record to read it.
+    Storage layout only: content identity ignores the marker.
     """
 
 

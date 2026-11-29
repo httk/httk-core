@@ -11,6 +11,7 @@ from httk.core.storage import (
     Indexed,
     Inline,
     KeepStored,
+    Large,
     Related,
     Shape,
     Skip,
@@ -72,6 +73,26 @@ def test_inline_marker_is_layout_only_and_ignored_by_content_identity():
     assert content_id(_InlineSites(sites)) == content_id(_LinkedSites(sites))
     assert content_id(_InlineSites(())) == content_id(_LinkedSites(()))
     assert content_id(_InlineSites(sites)) != content_id(_InlineSites(sites[:1]))
+
+
+@dataclass(frozen=True)
+class _PlainText:
+    __httk_storage__: ClassVar[StorageInfo] = StorageInfo(identity_name="test.text")
+    text: str
+
+
+@dataclass(frozen=True)
+class _LargeText:
+    __httk_storage__: ClassVar[StorageInfo] = StorageInfo(identity_name="test.text")
+    text: Annotated[str, Large()]
+
+
+def test_large_marker_is_layout_only_and_ignored_by_content_identity():
+    import httk.core
+
+    assert httk.core.Large is Large
+    assert Large() == Large()
+    assert content_id(_LargeText("x" * 100_000)) == content_id(_PlainText("x" * 100_000))
 
 
 def test_shape_fixed_and_variable():
