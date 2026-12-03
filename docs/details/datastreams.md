@@ -261,7 +261,7 @@ BytestreamBytesView("blob.dat", compression="gzip")
 BytestreamBytesView("archive.gz", compression="none")  # raw compressed bytes
 ```
 
-Register additional codecs (for example, a third-party `zstd`) with `register_compression`;
+Register additional codecs (for example, a third-party LZ4 decoder) with `register_compression`;
 `known_compressions()` lists the registered names.
 
 ```python
@@ -271,9 +271,9 @@ from httk.core import CompressionCodec, register_compression
 
 register_compression(
     CompressionCodec(
-        name="zstd",
-        extensions=(".zst",),
-        magics=(b"\x28\xb5\x2f\xfd",),
+        name="lz4",
+        extensions=(".lz4",),
+        magics=(b"\x04\x22\x4d\x18",),
         open_stream=lambda stream: io.BytesIO(...),  # return a decompressed binary stream
     )
 )
@@ -287,7 +287,9 @@ The registry also names the content of a compressed file on disk:
 the name carries a registered suffix (`None` otherwise), and `FileRecord.from_file(path, url)`
 describes a stored file with its stored-bytes `size` and `sha256` plus, for a compressed file, its
 compression media type and that `content_sha256`, both of which stay outside the record's content identity. Pass `max_bytes=` to
-`content_sha256_file` to bound the decompression of untrusted files. The new `core_file` column
+`content_sha256_file` to bound the decompression of untrusted files. The digest helpers in
+`httk.core.digests` open a file without blocking and check it before reading, so a FIFO, device
+or socket in place of a regular file raises `ValueError` instead of hanging. The new `core_file` column
 and index change a store's `entry_schemas` fingerprint, so an existing store holding files
 reopens only with `upgrade=True` (the change is additive) or after a rebuild.
 

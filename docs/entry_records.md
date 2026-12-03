@@ -1,9 +1,7 @@
 # Declarative entry records
 
 Applications can define served data with frozen dataclasses, without repeating
-identifier fields, plugin registrations, or direct field projections. These
-helpers are available on the current development branch; they require a release
-containing this API when installing from PyPI.
+identifier fields, plugin registrations, or direct field projections.
 
 ```python
 from typing import Annotated
@@ -119,7 +117,8 @@ a mutable weak link.
 
 Entry records also receive the standard weak links `references`, `notes`, `tags`
 and `external` automatically when stored with *httk-store*; their target records
-are in ``httk.core.curation``.
+are `ReferenceRecord` and the curation records `Note`, `Tag` and
+`ExternalDatabaseEntry` in ``httk.core.curation``.
 
 An importer records what happened while importing one thing into a store as an
 `ImportRecord` (entry type `imports`, in ``httk.core.import_records``): the
@@ -138,6 +137,11 @@ The decorator does not register global plugins. With *httk-store*, pass
 definition in an importable module shared by your importer and server. The store
 checks the supplied classes against its persisted layout; it does not import
 Python classes or execute code named by the database.
+
+The full guide, {doc}`details/entry_records`, covers the storage field markers
+(`IdentitySkip`, `IdentitySkipWhenNone`, `KeepStored`, `Inline`, `Large` and the
+others), validation, and the built-in core records: runs, files, references,
+result records, curation records and import records.
 
 See the [three-file serving walkthrough](https://docs.httk.org/dev/develop/serving-data.html)
 for CIF structures, JSON results, SQLite storage, and a separate serving script.

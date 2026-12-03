@@ -18,7 +18,7 @@ def sha256_file(path: Path) -> str:
 
     The file is opened without blocking and checked with ``fstat`` before any
     read, so a FIFO or device in its place is refused instead of hanging or
-    feeding the digest. A symlink is followed, as before.
+    feeding the digest. A symlink is followed.
 
     :param path: Regular file to hash.
     :return: Lowercase SHA-256 digest.

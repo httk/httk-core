@@ -92,6 +92,7 @@ details/registry
 details/datastreams
 details/plugins
 details/property_definitions
+details/entry_records
 details/vectors
 details/exactmath
 ```

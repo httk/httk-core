@@ -10,7 +10,15 @@ Identity is per-user state. The signing keys live under
 `config_home()/"identity.json"`, both honouring `HTTK_CONFIG_HOME` through
 {func}`httk.core.userdirs.config_home`. Redirecting that one environment
 variable relocates the entire per-user identity store, which is how tests and
-isolated runs keep out of a real user's configuration.
+isolated runs keep out of a real user's configuration. The examples below
+change that store, so try them with `HTTK_CONFIG_HOME` pointing at a scratch
+directory.
+
+Each identity's private seed is written once, exclusively and durably, with
+mode `0600`, and is never replaced. A seed that another process is still
+writing is waited for briefly. A seed that stays incomplete, is malformed or
+cannot be read is left in place and refused with an error naming the file; move
+an incomplete seed aside to create a new one.
 
 ## Command line
 

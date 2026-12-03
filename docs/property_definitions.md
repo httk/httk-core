@@ -4,7 +4,9 @@ The semantic vocabulary of *httk₂* is based on OPTIMADE property and entry-typ
 definitions: they are first-class, immutable Python objects in
 `httk.core.property_definitions`, shared by storage, serving, and domain
 modules. *httk-core* vendors the standard entry types (`references`, `files`,
-`calculations`) and pairs them with ready-to-use record models:
+`calculations`) and pairs them with ready-to-use record models;
+`standard_entry_type` also finds standard entry types other modules register,
+such as `structures` from *httk-atomistic*:
 
 ```python
 from httk.core import Reference, standard_entry_type
@@ -13,7 +15,7 @@ references = standard_entry_type("references")
 print(references.description)
 assert "title" in references.properties      # each one a PropertyDefinition
 
-entry = Reference.create({"title": "A title", "doi": "10.1234/demo.2021.1"})
+entry = Reference.from_obj({"title": "A title", "doi": "10.1234/demo.2021.1"})
 ```
 
 Custom properties are generated from a simple declaration and live under a
@@ -31,8 +33,10 @@ extended = standard_entry_type("calculations").extended({"_httk_custom_energy": 
 The full guide, {doc}`details/property_definitions`, covers the vendoring
 policy and provenance, canonical `$id`s and the definition-format stamp,
 registering your own definition prefix, entry-type extension rules, how remote
-schemas that publish no `$id` are completed to standard-property identities, and
-the generated record models.
+schemas that publish no `$id` are completed to standard-property identities,
+the curated *httk* definitions in `httk.core.definition_ids`, value checks, and
+the generated record models, including the typed result records that store one
+property value in native columns.
 
 Units of generated properties are checked and documented by the OPTIMADE unit
 engine; see {doc}`units`. They follow the OPTIMADE compound-unit grammar

@@ -64,9 +64,10 @@ assert [d["symbol"] for d in pressure.unit_definitions] == ["G", "Pa"]
 ```
 
 `PropertyDefinition.check(value)` is a stdlib structural check of a JSON-like
-value (null only where allowed, types, finite floats, fixed list sizes, nested
-dictionary properties). It raises `ValueError` naming the definition and the
-path of the offending item:
+value (null only where allowed, types, finite floats, `enum` membership, fixed
+list sizes, equal lengths of lists sharing a dimension, nested dictionary
+properties and their `required` members). It raises `ValueError` naming the
+definition and the path of the offending item:
 
 ```python
 from httk.core import load_property_definition

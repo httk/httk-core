@@ -28,6 +28,8 @@ consume through a neutral entry point:
 - **readers / writers** and **format adapters/serializers** (`load`, `save`);
 - **entry providers, records, and families** — described, queryable data for storage and serving;
 - **schema definition resources** — vendored OPTIMADE definition documents;
+- **simulation-code support** and its **calculation collectors** (`register_code`,
+  `register_collector`);
 - **CLI commands**, **definition prefixes**, **compression codecs**,
   **leaf codecs**, **coercers**, and **canonical encoders** (content
   addressing, including canonical format v2).

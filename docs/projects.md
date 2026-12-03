@@ -51,6 +51,10 @@ Without a ZIP target, `verify` checks the seal of the given project directory
 (default: the nearest project) or, with `--manifest`, its manifest (see
 {doc}`sealing`); an option of another mode is a usage error. The programmatic
 equivalents are `export_project` and `verify_export` in `httk.core.project`.
+An export records a digest of the project tree; *httk-core* releases after 2.1.2
+frame each file in that digest by the SHA-256 of its content, so an export made
+by an earlier release fails verification with a tree-digest mismatch and must
+be re-exported.
 
 Root options are processed before command dispatch. `-C DIR` changes directory
 first, so any *httk* command can target a project from elsewhere:

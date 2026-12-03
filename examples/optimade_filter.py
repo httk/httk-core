@@ -34,6 +34,13 @@ The tree contains only tuples and strings. Every node is
   the same shape.
 - **Presence and length** get their own nodes: `('IS_KNOWN', identifier)`,
   `('IS_UNKNOWN', identifier)`, and `('LENGTH', identifier, op, value)`.
+- A **bare property**, the OPTIMADE shorthand for a true boolean, is
+  `('BOOLEAN_PROPERTY', identifier)`.
+- **Zip filters** over several properties, `elements:elements_ratios HAS
+  "Ga":>0.5`, become `('HAS_ZIP_ALL', ops, identifiers, values)`, with one
+  operator tuple and one value tuple per zipped value; `HAS ALL` also gives
+  `HAS_ZIP_ALL`, and `HAS ANY` and `HAS ONLY` give `HAS_ZIP_ANY` and
+  `HAS_ZIP_ONLY`.
 
 Because the shape is uniform, walking it is a short recursive function — the
 `describe` function below renders any tree as an indented outline, and it needs
@@ -43,7 +50,8 @@ A filter the grammar rejects raises `ParserSyntaxError`, a subclass of
 `ParserError`. The failures are all genuine grammar violations, not
 type errors: `nelements == 3` (OPTIMADE spells equality with one `=`),
 `Elements = "Ga"` (property names are lower-case), `LENGTH elements = 2`
-(`LENGTH` is a postfix operator on the identifier).
+(`LENGTH` is a postfix operator on the identifier). An empty filter is a syntax
+error too.
 """
 
 from httk.core.optimade import FilterAst, ParserSyntaxError, parse_optimade_filter

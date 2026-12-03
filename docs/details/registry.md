@@ -17,6 +17,12 @@ fast. Registration packages must only record lazy references: `"module:callable"
 for code and `"package:filename.json"` for schema resources. They must not
 resolve handlers or load resource data while being imported.
 
+`httk.core` and `httk.core.register` are lazy package roots: importing a name
+from them loads only the submodule that defines it. Registration packages
+should import only the registration functions they call, so that discovery,
+which runs on every start of the `httk` command, never pulls in numpy, the
+vector or datastream layers, or other heavy modules.
+
 For example, *httk-atomistic* ships its readers, writers, format adapters, and
 serializers under `httk.registry.io.atomistic`, entry registrations under
 `httk.registry.entries.atomistic`, and schemas under
@@ -233,6 +239,15 @@ strings only; `code_support(name)` returns a `CodeSupport` whose
 on demand, and `known_codes()` lists the registered names. Re-registering a name
 with identical values is a no-op; different values are an error.
 
+A code-support package also registers its recognized-calculation collectors,
+used by `httk collect` (*httk-workflow*), with
+`register_collector(name, package="package:relative/dir")`, for example
+`register_collector("vasp.calculation.relax", package="httk.codes.vasp:collectors/vasp-relax")`.
+The name matches the collector package manifest's `name`. `collector_support(name)`
+returns a `CollectorSupport` whose `path()` locates the collector directory
+without importing its package, and `known_collectors()` lists the names; the
+same re-registration rule applies.
+
 ## Definition prefixes
 
 `register_definition_prefix(prefix, id_base)` registers a database-specific
@@ -276,6 +291,10 @@ requested target. See the four-verb table in {doc}`view_backend_pattern`.
 encoder for an exact custom Python type. The encoder returns the value used by
 canonical storage identity and content IDs. Duplicate type registrations are
 errors; see {func}`httk.core.storage.identity.register_canonical_encoder`.
+Registering an encoder invalidates the content ids cached on records. A
+pickled record keeps its cached id only when the process loading it runs the
+same *httk-core* version with the same set of encoder types registered;
+otherwise the id is recomputed on first use.
 
 ### Canonical format v2
 

@@ -88,10 +88,11 @@ because `httk-core` deliberately has no runtime dependencies.
 1. Complete `make release-prepare VERSION=v2.1.0` and commit the verified candidate,
    including the refreshed documentation inputs.
 2. Push the commit and create a GitHub release whose tag is `v` followed by the
-   package version, for example `v2.1.0`. The tag push triggers
-   `docs-release.yml`, which validates tag/package-version/lock consistency and
-   publishes the immutable `vX.Y.Z/` documentation tree.
-3. Publish the GitHub release and approve the protected `pypi` environment.
+   package version, for example `v2.1.0`.
+3. Publish the GitHub release. Publishing triggers both `release.yml` and
+   `docs-release.yml`; the latter validates tag/package-version/lock
+   consistency and publishes the immutable `vX.Y.Z/` documentation tree.
+   Approve the protected `pypi` environment.
 4. Verify the release from a fresh environment with `pip install httk-core`.
 
 The workflow rejects a Git tag that does not match `project.version`, rebuilds
@@ -108,7 +109,8 @@ immutability policy.
 
 ## Half-published states
 
-Documentation publishes on the tag push independently of PyPI publication. If
-PyPI publication is abandoned after tagging, handle the published documentation
-version through the environment-approved repair path. This ordering is an
+Documentation publishes when the GitHub release is published, independently of
+the approval of the `pypi` environment. If PyPI publication is abandoned after
+the release is published, handle the published documentation version through
+the environment-approved repair path. This ordering is an
 intentional choice in the versioned-documentation plan.

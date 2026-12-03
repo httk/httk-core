@@ -548,13 +548,16 @@ identity, with no wrapper or copy. `MutableFracVector` is a sibling through the 
 `FracVectorBase` and is never adopted; freeze it first with `FracVector(mutable)`.
 
 ```python
-from httk.core.vectors import FracVector, VectorFracView, VectorNativeView
-from httk.core.vectors import VectorBackend, VectorNativeBackend
+from httk.core.vectors import FracVector, VectorFracView, VectorNativeView, VectorNumpyView
+from httk.core.views import unwrap
 
-# Dispatch by input type:
-assert isinstance(VectorBackend.create([[1, 2], [3, 4]]), VectorNativeBackend)
+# Dispatch by input type: a nested list is held as it is, and an immutable
+# FracVector is adopted by identity, whatever view is put on top of it:
+data = [[1, 2], [3, 4]]
+assert unwrap(VectorFracView(data)) is data
 frac = FracVector([[1, 2], [3, 4]])
-assert VectorBackend.create(frac) is frac
+assert unwrap(VectorNativeView(frac)) is frac
+assert unwrap(VectorNumpyView(frac)) is frac
 
 # A frac view is a genuine FracVector, so the full exact algebra is available:
 assert VectorFracView([[2, 3, 5], [3, 5, 4], [4, 6, 7]]).det() == -3
@@ -582,11 +585,10 @@ from their accessors and add no ad-hoc float-conversion methods of their own:
 
 ```python
 import fractions
-from httk.core.vectors import FracVector, SurdVector
-from httk.core.vectors import VectorBackend
+from httk.core.vectors import FracVector, SurdVector, VectorFracView
 
 assert FracVector([["1/2", "1/4"]]).to_floats() == [[0.5, 0.25]]
-assert VectorBackend.create([[1, 2], [3, 4]]).to_floats() == [[1.0, 2.0], [3.0, 4.0]]
+assert VectorFracView([[1, 2], [3, 4]]).to_floats() == [[1.0, 2.0], [3.0, 4.0]]
 assert float(SurdVector.sqrt_of(4)) == 2.0                       # exact scalars support float()
 assert SurdVector.sqrt_of(2).to_float() == float(SurdVector.sqrt_of(2))
 ```
@@ -598,13 +600,12 @@ therefore round-trips exactly:
 
 ```python
 import fractions
-from httk.core.vectors import SurdVector, VectorSurdView
-from httk.core.vectors import VectorBackend
+from httk.core.vectors import SurdVector, VectorNativeView, VectorSurdView
 from httk.core.views import unwrap
 
 # Dispatch by input type; SurdVector is its own backend and is adopted by identity:
 surd = SurdVector.sqrt_of(2)
-assert VectorBackend.create(surd) is surd
+assert unwrap(VectorNativeView(surd)) is surd
 
 # rational -> surd view is exact:
 view = VectorSurdView([["1/3", "2/5"]])
