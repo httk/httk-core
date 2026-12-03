@@ -59,12 +59,12 @@ import dataclasses
 import datetime
 import decimal
 import fractions
+import functools
 import hashlib
 import json
 import math
 import types
 from collections.abc import Callable, Mapping
-from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated, Any, Union, get_args, get_origin, get_type_hints
 
 from httk.core._sentinel import MISSING as _MISSING
@@ -87,27 +87,47 @@ STORAGE_RECORD_ATTRIBUTE = "__httk_storage_record__"
 CANONICAL_SOURCE_ATTRIBUTE = "__httk_canonical_source__"
 CANONICAL_PROJECT_ATTRIBUTE = "__httk_project__"
 _canonical_encoders: dict[type[Any], Callable[[Any], Any]] = {}
-try:
-    # Value rules have changed within canonical version 2, so a pickled cache
-    # from another release must miss even when the registries match.
-    _CODE_VERSION = f"httk-core=={version('httk-core')}"
-except PackageNotFoundError:
-    _CODE_VERSION = "httk-core==unknown"
+
+
+@functools.cache
+def _code_version() -> str:
+    """Return the installed httk-core version tag that content-id cache fingerprints carry.
+
+    Value rules have changed within canonical version 2, so a pickled cache from another release must miss even
+    when the registries match. The lookup is deferred to first use: importing ``importlib.metadata`` at module
+    import would slow every CLI start.
+    """
+    from importlib.metadata import PackageNotFoundError, version  # deferred: keeps CLI start cheap
+
+    try:
+        return f"httk-core=={version('httk-core')}"
+    except PackageNotFoundError:
+        return "httk-core==unknown"
 
 
 class _Epoch:
     """Identity token for content-id caches, tagged with the code and registry it was made under.
 
-    :param fingerprint: An explicit fingerprint; by default the current one.
+    :param fingerprint: An explicit fingerprint; by default the current one, completed with the code version on
+        first use.
     """
 
-    __slots__ = ("fingerprint",)
+    __slots__ = ("_fingerprint", "_names")
 
     def __init__(self, fingerprint: tuple[str, ...] | None = None) -> None:
-        if fingerprint is None:
-            names = sorted(f"{t.__module__}.{t.__qualname__}" for t in _canonical_encoders)
-            fingerprint = (_CODE_VERSION, *names)
-        self.fingerprint = fingerprint
+        self._fingerprint = fingerprint
+        self._names = (
+            tuple(sorted(f"{t.__module__}.{t.__qualname__}" for t in _canonical_encoders))
+            if fingerprint is None
+            else ()
+        )
+
+    @property
+    def fingerprint(self) -> tuple[str, ...]:
+        """The code version and registered encoder type names this epoch stands for."""
+        if self._fingerprint is None:
+            self._fingerprint = (_code_version(), *self._names)
+        return self._fingerprint
 
     def __reduce__(self) -> tuple[Callable[[tuple[str, ...]], "_Epoch"], tuple[tuple[str, ...]]]:
         return _revive_epoch, (self.fingerprint,)

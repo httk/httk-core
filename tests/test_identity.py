@@ -564,7 +564,7 @@ def test_worker_process_content_id_cache_survives_pickling(monkeypatch: pytest.M
     with concurrent.futures.ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
         record = pool.submit(_worker_content_id, 13).result()
     # The child's registry is empty too, so only the code version is fingerprinted.
-    assert cast(Any, record)._httk_cached_content_ids[0].fingerprint == (identity_module._CODE_VERSION,)
+    assert cast(Any, record)._httk_cached_content_ids[0].fingerprint == (identity_module._code_version(),)
     assert _canonical_json_calls(monkeypatch, record) == 0
     assert content_id(record) == content_id(_PickleRecord(13))
 
