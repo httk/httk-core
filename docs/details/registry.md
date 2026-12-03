@@ -335,7 +335,7 @@ node table is:
 | standalone record / annotated child record | version-2 `record` / `record_ref` as above |
 
 The signed-zero fold is a value rule added within canonical version 2 as of
-*httk-core* 2.1.3; the `"version": 2` header is deliberately unchanged, because
+*httk-core* 2.1.5; the `"version": 2` header is deliberately unchanged, because
 it is part of every hashed tree and a bump would change every content ID.
 Content IDs computed by earlier releases differ only for content that contains
 a `-0.0` float.

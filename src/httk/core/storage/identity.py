@@ -49,7 +49,7 @@ list/tuple values), with equal digests requires a SHA-256 collision. A
 in its own tagged value node and can never forge a bare reference node.
 
 The signed-zero fold is a value rule added within canonical version 2 as of
-*httk-core* 2.1.3. The ``"version": 2`` header is deliberately unchanged: it is
+*httk-core* 2.1.5. The ``"version": 2`` header is deliberately unchanged: it is
 part of every hashed tree, so a bump would change every content ID. Content IDs
 computed by earlier releases differ only for content that contains a ``-0.0``
 float.

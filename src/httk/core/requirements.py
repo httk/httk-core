@@ -1,6 +1,6 @@
 """Parse and check minimum-version requirements on installed distributions.
 
-Manifests declare ``requires = ["httk-workflow>=2.2.0", ...]``. Only the
+Manifests declare ``requires = ["httk-workflow>=2.1.5", ...]``. Only the
 ``>=`` operator is supported, with a plain release ``N(.N)*`` on the right.
 Installed versions are compared in PEP 440 order without a ``packaging``
 dependency: a pre or dev release of the required release does not satisfy
@@ -96,7 +96,7 @@ def unmet_requirements(requirements: Iterable[Requirement]) -> tuple[str, ...]:
     """Describe the requirements the running interpreter does not meet.
 
     :param requirements: Check these requirements.
-    :return: One message per unmet requirement, e.g. ``"httk-workflow>=2.2.0 (installed: 2.1.1)"``.
+    :return: One message per unmet requirement, e.g. ``"httk-workflow>=2.1.5 (installed: 2.1.1)"``.
     """
 
     import importlib.metadata  # deferred: keeps CLI start cheap
