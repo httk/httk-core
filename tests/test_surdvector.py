@@ -14,6 +14,7 @@ import pickle
 from typing import cast
 
 import pytest
+from conftest import time_limit
 
 from httk.core.vectors import FracVector, SurdScalar, SurdVector
 from httk.core.vectors._squarefree import square_part
@@ -82,6 +83,7 @@ def test_division_by_large_prime_radicand_is_fast_and_exact() -> None:
     assert x * x.inverse() == 1
 
 
+@pytest.mark.timing
 def test_factoring_budget_scales_with_size() -> None:
     import random
     import time
@@ -91,7 +93,7 @@ def test_factoring_budget_scales_with_size() -> None:
     start = time.perf_counter()
     with pytest.raises(ValueError, match="cannot factor"):
         square_part(semiprime)
-    assert time.perf_counter() - start < 3
+    assert time.perf_counter() - start < time_limit(3)
     with pytest.raises(ValueError, match="above 2048 bits"):
         square_part(_next_prime(10**30) ** 69 * 3)
 

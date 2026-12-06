@@ -12,6 +12,7 @@ from fractions import Fraction
 from typing import cast
 
 import pytest
+from conftest import time_limit
 
 from httk.core import DecimalGap, DecimalScalar, DecimalVector, FracVector, decimal_precision
 from httk.core.storage import StorageInfo, canonical_form, content_id
@@ -213,12 +214,13 @@ def test_content_identity_is_the_token_text() -> None:
         content_id(_Plain(Sub(["1"])))
 
 
+@pytest.mark.timing
 def test_long_non_numbers_are_rejected_in_linear_time() -> None:
     for token in ["1" * 200_000 + "x", "1" * 100_000 + "." + "1" * 100_000 + "x", "1" * 200_000 + "(1"]:
         start = time.perf_counter()
         with pytest.raises(ValueError, match="not a CIF number"):
             DecimalScalar(token)
-        assert time.perf_counter() - start < 1
+        assert time.perf_counter() - start < time_limit(1)
 
 
 def test_precision_imports_in_a_fresh_interpreter() -> None:

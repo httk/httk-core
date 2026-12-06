@@ -96,16 +96,20 @@ typecheck:
 MEMGUARD = $(PYTHON) -m httk.core.memguard --max-pss-gb $(or $(HTTK_TEST_MAX_PSS_GB),$(HTTK_TEST_MAX_RSS_GB),$(1)) --
 
 test:
-	$(call MEMGUARD,8) $(PYTHON) -m pytest
+	$(call MEMGUARD,8) $(PYTHON) -m pytest -m "not extended and not timing"
+	$(call MEMGUARD,8) $(PYTHON) -m pytest -m "timing and not extended" -n 0
 
 test_fastfail:
-	$(call MEMGUARD,8) $(PYTHON) -m pytest -q -x
+	$(call MEMGUARD,8) $(PYTHON) -m pytest -m "not extended and not timing" -q -x
+	$(call MEMGUARD,8) $(PYTHON) -m pytest -m "timing and not extended" -n 0 -q -x
 
 test-extended:
-	HTTK_TEST_PROFILE=extended $(call MEMGUARD,24) $(PYTHON) -m pytest -q -m ""
+	HTTK_TEST_PROFILE=extended $(call MEMGUARD,24) $(PYTHON) -m pytest -q -m "not timing"
+	HTTK_TEST_PROFILE=extended $(call MEMGUARD,24) $(PYTHON) -m pytest -q -m timing -n 0
 
 test-extended-fastfail:
-	HTTK_TEST_PROFILE=extended $(call MEMGUARD,24) $(PYTHON) -m pytest -q -m "" -x
+	HTTK_TEST_PROFILE=extended $(call MEMGUARD,24) $(PYTHON) -m pytest -q -m "not timing" -x
+	HTTK_TEST_PROFILE=extended $(call MEMGUARD,24) $(PYTHON) -m pytest -q -m timing -n 0 -x
 
 check: format-check typecheck typecheck_pyright test
 
