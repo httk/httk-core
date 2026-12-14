@@ -13,7 +13,8 @@ more (*httk-atomistic*, *httk-store*, ...) go in `tests/integration/` and import
 distributions unconditionally, without `importorskip`. New integration tests of combined
 modules go in the module they test.
 
-- `make test`: the module tests (`make ci` runs them with the extended profile, as GitHub CI does).
+- `make test`: the module tests, the normal profile; `make ci` (and GitHub CI) runs the same profile after the format, lint and type checks.
+- `make test-extended`: the extended profile; run by `make test-all`, not by `make ci`.
 - `make test-integration`: the integration tests; needs the sibling modules installed.
 - `make ci-all`: `make ci`, then the integration tests.
 
