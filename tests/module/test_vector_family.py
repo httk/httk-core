@@ -15,6 +15,7 @@ from typing import Any, cast
 
 import pytest
 
+import httk.core
 from httk.core import coerce, coerce_view
 from httk.core.vectors import (
     FracScalar,
@@ -639,7 +640,7 @@ def test_numpy_view_conversion_keeps_exact_backend_and_unviews_plain() -> None:
 
 
 def test_dispatch_and_import_work_without_numpy() -> None:
-    src_dir = str(pathlib.Path(__file__).resolve().parent.parent / "src")
+    src_dir = str(pathlib.Path(httk.core.__file__).resolve().parents[2])
     script = (
         "import sys\n"
         "sys.modules['numpy'] = None\n"

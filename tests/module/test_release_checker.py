@@ -8,8 +8,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import REPO_ROOT
 
-CHECKER = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools/check_release.py"))
+CHECKER = runpy.run_path(str(REPO_ROOT / "tools/check_release.py"))
 
 
 def _git(repo: Path, *args: str) -> str:

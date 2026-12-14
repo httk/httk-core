@@ -167,19 +167,6 @@ def test_base_record_refuses_imported_status() -> None:
     assert _imported().status == "imported"
 
 
-def test_imported_at_keeps_first_non_null_on_resave() -> None:
-    pytest.importorskip("httk.store.backend.sql")
-    from httk.store import EntryIdScheme
-    from httk.store.backend.sql import Backend, SqlStore
-
-    later = _DATE + datetime.timedelta(days=1)
-    with Backend.sqlite() as db:
-        store = SqlStore(db, entry_records={ImportEntry: ImportRecord}, entry_ids=EntryIdScheme("httk.test", "1"))
-        sids = {store.save(replace(_failed(), imported_at=stamp)) for stamp in (None, _DATE, later)}
-        assert len(sids) == 1
-        assert store.fetch(ImportRecord, sids.pop(), eager=True).imported_at == _DATE
-
-
 def test_content_identity_golden_pins() -> None:
     # A changed value means a storage-identity break.
     pins = {

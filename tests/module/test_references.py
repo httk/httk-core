@@ -93,30 +93,6 @@ def test_reference_stored_projections_serve_optimade_persons() -> None:
         assert (projection.query is not None, projection.sort is not None) == (filterable, filterable), name
 
 
-def test_stored_references_filter_and_sort_through_sql_store() -> None:
-    sql = pytest.importorskip("httk.store.backend.sql")
-    from httk.store import EntryIdScheme
-
-    with sql.Backend.sqlite() as database:
-        store = sql.SqlStore(
-            database, entry_records={ReferenceEntry: ReferenceRecord}, entry_ids=EntryIdScheme("httk.test", "1")
-        )
-        store.save(_reference())
-        store.save(ReferenceRecord(title="Other", year="2001"))
-        federation = sql.StoredEntryFederation((sql.StoredEntrySource(store, ReferenceEntry, "references"),))
-
-        (row,) = federation.query('doi="10.1103/PhysRevB.59.1758"').rows
-        assert row["year"] == "1999"
-        assert row["authors"] == [{"name": "G. Kresse", "lastname": "Kresse"}, {"name": "D. Joubert"}]
-        assert [row["title"] for row in federation.query("doi IS UNKNOWN").rows] == ["Other"]
-        assert [row["year"] for row in federation.query('year >= "2000"').rows] == ["2001"]
-        titles = {
-            descending: [row["title"] for row in federation.query(sort=(("title", descending),)).rows]
-            for descending in (False, True)
-        }
-        assert titles[False] == sorted(titles[False]) == titles[True][::-1]
-
-
 def test_reference_entry_family_registration() -> None:
     with pytest.raises(TypeError, match="logical entry family"):
         ReferenceEntry()

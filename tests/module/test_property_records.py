@@ -20,7 +20,6 @@ from httk.core import (
     typed_records,
 )
 from httk.core._typed_record_tool import generate_typed_records
-from httk.core.data_records import DataRecordEntry
 from httk.core.definition_ids import CARTESIAN_SITE_FORCES, STRESS_TENSOR, TEMPERATURE
 from httk.core.property_records import RECORD_KINDS, CartesianSiteForcesRecord
 from httk.core.register.entries import resolve_entry_record
@@ -93,20 +92,6 @@ def test_cartesian_site_forces_record_nests_one_vector_per_site() -> None:
     assert projection.response(record) == _FORCES
     with pytest.raises(ValueError):
         CartesianSiteForcesRecord.from_value([[0.0, 0.5], [1.0, 2.0]])  # Not a 3-vector per site.
-
-
-def test_cartesian_site_forces_round_trip_through_sql_store() -> None:
-    sql = pytest.importorskip("httk.store.backend.sql")
-    from httk.store import EntryIdScheme
-
-    entry_records = {DataRecordEntry: (CartesianSiteForcesRecord,)}
-    ids = EntryIdScheme("httk.test", "1")
-    record = CartesianSiteForcesRecord.from_value(_FORCES, product_of=(RunEdge("input", "structures", "s1"),))
-    with sql.Backend.sqlite() as database:
-        sql.SqlStore(database, entry_records=entry_records, entry_ids=ids).save(record)
-        search = sql.SqlStore(database, entry_records=entry_records, entry_ids=ids).searcher()
-        (stored,) = [row.record for row in search.results(record=search.variable(CartesianSiteForcesRecord))]
-        assert stored == record and stored.value == _FORCES and stored.product_of == record.product_of
 
 
 def test_import_loads_no_definition(monkeypatch: pytest.MonkeyPatch) -> None:

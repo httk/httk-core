@@ -2,9 +2,9 @@
 
 import datetime
 import json
-from pathlib import Path
 
 import pytest
+from conftest import TESTS_DIR
 
 from httk.core.optimade import (
     STANDARD_NAME_EVIDENCE,
@@ -26,7 +26,7 @@ from httk.core.register import (
 )
 from httk.core.register.schemas import load_entry_type_definition
 
-_FIXTURES = Path(__file__).parent / "data" / "optimade_info"
+_FIXTURES = TESTS_DIR / "data" / "optimade_info"
 _IRI = "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
 _REFERENCES_IRI = "https://schemas.optimade.org/defs/v1.2/entrytypes/optimade/references"
 _FILES_IRI = "https://schemas.optimade.org/defs/v1.2/entrytypes/optimade/files"

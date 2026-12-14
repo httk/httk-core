@@ -2,7 +2,7 @@
 
 The library-level behaviour of operator identity — resolution order, literal
 selectors, signing, seed handling, key permissions — lives in
-``httk.core.identity`` and is covered by ``tests/test_operator_identity.py``.
+``httk.core.identity`` and is covered by ``tests/module/test_operator_identity.py``.
 What is covered here is only the command-line wiring: that ``httk setup`` and
 ``httk identity add|list|show|key|default|remove`` drive the identity store in
 ``identity.json`` and report it the way operators depend on.

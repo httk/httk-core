@@ -33,13 +33,6 @@ def test_standard_entry_type_unknown_lists_available() -> None:
     assert "httk-atomistic" in message
 
 
-def test_standard_entry_type_registered_structures() -> None:
-    pytest.importorskip("httk.atomistic")
-    structures = standard_entry_type("structures")
-    assert structures.name == "structures"
-    assert structures.definition_id == "https://schemas.optimade.org/defs/v1.3/entrytypes/optimade/structures"
-
-
 def test_standard_entry_type_picks_highest_version(monkeypatch: pytest.MonkeyPatch) -> None:
     from httk.core.register import schemas
 

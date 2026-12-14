@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+import httk.core
 from httk.core.cli import CLIContext
 from httk.core.docs import cli
 
@@ -44,8 +45,7 @@ def _compose(site: Path, build: Path, *target: str) -> None:
 
 def _commit_site(repository: Path, site: Path, message: str) -> None:
     environment = os.environ.copy()
-    source_root = Path(__file__).resolve().parents[1]
-    environment["PYTHONPATH"] = str(source_root / "src")
+    environment["PYTHONPATH"] = str(Path(httk.core.__file__).resolve().parents[2])
     subprocess.run(
         [
             sys.executable,

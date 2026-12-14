@@ -8,8 +8,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import REPO_ROOT
 
-SCRIPT = Path(__file__).resolve().parents[1] / "tools/check_release.py"
+SCRIPT = REPO_ROOT / "tools/check_release.py"
 CHECKER = runpy.run_path(str(SCRIPT))
 
 

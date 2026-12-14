@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import get_type_hints
 
 import pytest
+from conftest import REPO_ROOT
 
 from httk.core import CLIContext, File
 from httk.core._registry_tool import (
@@ -32,7 +33,15 @@ def test_type_annotation_inverse(fulltype: str, annotation: str) -> None:
     assert type_annotation_for_fulltype(fulltype) == annotation
 
 
-def test_generated_core_records_are_current() -> None:
+def _check_repository_sources(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Currency is a property of this checkout's src/, whichever httk-core is installed.
+    from httk.core import _registry_tool as registry_tool
+
+    monkeypatch.setattr(registry_tool, "__file__", str(REPO_ROOT / "src" / "httk" / "core" / "_registry_tool.py"))
+
+
+def test_generated_core_records_are_current(monkeypatch: pytest.MonkeyPatch) -> None:
+    _check_repository_sources(monkeypatch)
     assert check_core_records()
 
 
@@ -65,7 +74,8 @@ def test_registry_gen_refuses_symlinked_target(tmp_path, monkeypatch, capsys) ->
     assert "outside the source checkout" in capsys.readouterr().err
 
 
-def test_generated_property_records_are_current() -> None:
+def test_generated_property_records_are_current(monkeypatch: pytest.MonkeyPatch) -> None:
+    _check_repository_sources(monkeypatch)
     assert check_property_records()
 
 
