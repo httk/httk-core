@@ -2,16 +2,17 @@
 
 `httk-core` keeps capability registration separate from capability imports. A
 capability module ships a package below one of the reserved namespaces:
-`httk.registry.<tier>.<module>`. The five tiers are:
+`httk.registry.<tier>.<module>`. The six tiers are:
 
 - `cli` for top-level command registrations;
 - `codes` for simulation-code support packages;
 - `entries` for entry providers, records, families, and OPTIMADE bindings;
 - `io` for readers, writers, format adapters, and serializers;
+- `scheduling` for workflow scheduling algorithms;
 - `schemas` for vendored definition documents.
 
 The tier directories are PEP 420 namespace packages: they have no
-`__init__.py`. Discovery walks exactly these five tiers. It imports each
+`__init__.py`. Discovery walks exactly these six tiers. It imports each
 registration package eagerly, so installation and registration errors fail
 fast. Registration packages must only record lazy references: `"module:callable"`
 for code and `"package:filename.json"` for schema resources. They must not
@@ -247,6 +248,31 @@ The name matches the collector package manifest's `name`. `collector_support(nam
 returns a `CollectorSupport` whose `path()` locates the collector directory
 without importing its package, and `known_collectors()` lists the names; the
 same re-registration rule applies.
+
+## Scheduling algorithms
+
+`register_scheduling_algorithm(name, factory=..., options=...)` registers a
+scheduling algorithm that *httk-workflow* managers select by name
+(`manager.scheduling = <name>`). The word "scheduler" is reserved for batch
+systems such as Slurm. A package provides algorithms from a registration
+package under `httk.registry.scheduling.<module>`:
+
+```python
+# src/httk/registry/scheduling/mypkg/__init__.py  (no __init__.py in the tier directories themselves)
+from httk.core.register import register_scheduling_algorithm
+
+register_scheduling_algorithm("backfill", factory="mypkg.scheduling:BackfillScheduling", options=("window",))
+```
+
+The `factory` is a `"module:attribute"` reference that *httk-workflow* calls
+with the algorithm's options; it must return an
+`httk.workflow.scheduling.SchedulingAlgorithm`. `options` lists bare option
+names, which *httk-workflow* maps to the settings
+`manager.scheduling.<name>.<option>`. Registration stores strings only;
+`scheduling_algorithm(name)` returns a `SchedulingAlgorithmSupport` whose
+`resolve()` imports the factory on demand, and `known_scheduling_algorithms()`
+lists the names. Re-registering a name with identical values is a no-op;
+different values are an error.
 
 ## Definition prefixes
 

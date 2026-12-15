@@ -71,6 +71,12 @@ from .io import (
 )
 from .members import known_project_member_kinds, project_member_handler, register_project_member_kind
 from .members import project_member_kinds as project_member_kinds
+from .scheduling import (
+    SchedulingAlgorithmSupport,
+    known_scheduling_algorithms,
+    register_scheduling_algorithm,
+    scheduling_algorithm,
+)
 from .schemas import _entry_type_definitions as _entry_type_definitions
 from .schemas import _property_definitions as _property_definitions
 from .schemas import _resource as _resource
@@ -90,6 +96,7 @@ __all__ = [
     "CollectorSupport",
     "OptimadeEntryBinding",
     "PluginRegistry",
+    "SchedulingAlgorithmSupport",
     "cli_command",
     "code_support",
     "collector_support",
@@ -112,6 +119,7 @@ __all__ = [
     "known_project_member_kinds",
     "known_property_definitions",
     "known_reader_formats",
+    "known_scheduling_algorithms",
     "known_writer_formats",
     "known_writers",
     "load_entry_type_definition",
@@ -135,10 +143,12 @@ __all__ = [
     "register_project_member_kind",
     "register_property_definition",
     "register_reader",
+    "register_scheduling_algorithm",
     "register_writer",
     "resolve_callable",
     "resolve_entry_family",
     "resolve_entry_record",
+    "scheduling_algorithm",
     "writer_filenames",
     "writer_formats",
     "writers",
