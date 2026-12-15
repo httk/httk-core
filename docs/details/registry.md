@@ -28,7 +28,8 @@ For example, *httk-atomistic* ships its readers, writers, format adapters, and
 serializers under `httk.registry.io.atomistic`, entry registrations under
 `httk.registry.entries.atomistic`, and schemas under
 `httk.registry.schemas.atomistic`; *httk-workflow* ships
-`httk.registry.cli.workflow`.
+`httk.registry.cli.workflow` and its built-in scheduling algorithms under
+`httk.registry.scheduling.workflow`.
 
 (readers)=
 ## Readers
