@@ -4,8 +4,14 @@ The toy is a ``toy`` kind whose member is an ordinary subdirectory. It seals
 itself with a trivial core-format seal written through the same sealing
 primitives core uses, so a project seal can transitively cover it and the whole
 verify/manifest/repair path can be driven without *httk-workflow* installed.
-:class:`LegacyToyMemberHandler` is a handler as released before version 2 seals:
-it has neither ``seal_file`` nor ``upgrade_seal``.
+It implements the upgrade capabilities
+(:class:`~httk.core.project.upgrade.ProjectMemberUpgrade`,
+:class:`~httk.core.project.upgrade.ProjectMemberRoot`, a toy directory holding
+a ``.toy-member`` marker being a standalone member, and
+:class:`~httk.core.project.upgrade.ProjectMemberDiscovery`, every directory
+holding a toy seal being a toy member) by layering its seal.
+:class:`LegacyToyMemberHandler` is a handler as released before version 2
+seals: it has no ``seal_file`` and no upgrade capability.
 """
 
 import contextlib
@@ -13,10 +19,12 @@ import hashlib
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
-from httk.core.project import sealing
+from httk.core.project import sealing, upgrade
 from httk.core.records import file_records
 
 _SEAL = ".toy-seal.json"
+#: The marker file of a standalone toy member, found by ``standalone_member_root``.
+STANDALONE_MARKER = ".toy-member"
 
 #: Records ``(member_name_dir, recorded_name)`` for each toy ``adopt`` call, so a
 #: test can assert the hook ran with the member's recorded name.
@@ -28,8 +36,8 @@ REPAIR_CALLS: list[tuple[str, bool]] = []
 #: Records ``(apply, adopt)`` for each toy ``scan_project`` call.
 SCAN_CALLS: list[tuple[bool, bool]] = []
 
-#: Records the member directory name of each toy ``upgrade_seal`` call.
-UPGRADE_CALLS: list[str] = []
+#: Records ``(member_name_dir, phase)`` for each toy ``plan_upgrade``/``apply_upgrade`` call.
+UPGRADE_CALLS: list[tuple[str, str]] = []
 
 
 class ToyMemberHandler:
@@ -58,38 +66,42 @@ class ToyMemberHandler:
             raise sealing.SealError(f"toy member is unsealed: {member_root}")
         return member_root.name, path
 
-    def upgrade_seal(self, member_root: Path, *, trusted_keys: Sequence[str]) -> bool:
-        UPGRADE_CALLS.append(member_root.name)
+    def plan_upgrade(self, member_root: Path, context: upgrade.UpgradeContext) -> Sequence[upgrade.UpgradeItem]:
+        UPGRADE_CALLS.append((member_root.name, "plan"))
         path = member_root / _SEAL
-        old = sealing.parse_seal(path.read_bytes(), location=path)
-        if old.format_version == 2:
-            return False
-        verdict = sealing.verify_seal_body(old, trusted_keys=trusted_keys)
-        if verdict.verdict != sealing.VALID_TRUSTED:
-            raise sealing.SealError(f"the toy seal is not trusted: {verdict.reason}")
-        actual = file_records(member_root, exclusions=(_SEAL,), shake256=True)
-        stripped = [{name: value for name, value in record.items() if name != "shake256"} for record in actual]
-        if stripped != list(old.records):
-            raise sealing.SealError("the toy member changed since it was sealed")
-        keys = sealing.resolve_signing_keys(["project"], project_root=member_root).keys
-        body = sealing.build_seal_body(
-            old.kind,
-            old.subject,
-            actual,
-            format_version=2,
-            keys=keys,
-            upgraded_from=sealing.seal_upgrade_provenance(old),
+        if not path.is_file():
+            return ()
+        return (upgrade.plan_seal_layer(path, context, kind="toy-seal", subject=member_root.name),)
+
+    def apply_upgrade(
+        self, member_root: Path, item: upgrade.UpgradeItem, context: upgrade.UpgradeContext
+    ) -> upgrade.UpgradeItem:
+        UPGRADE_CALLS.append((member_root.name, "apply"))
+        return upgrade.apply_layer(
+            item,
+            context,
+            lambda: upgrade.plan_seal_layer(item.path, context, kind=item.kind, subject=item.subject),
+            max_base_bytes=sealing.MAX_SEAL_BYTES,
         )
-        sealing.write_seal(path, body, keys)
-        return True
+
+    def discover_member_roots(self, project_root: Path) -> Sequence[Path]:
+        # Every directory below the project holding a toy seal is a toy member, registered or not.
+        return sorted(path.parent for path in project_root.rglob(_SEAL))
+
+    def standalone_member_root(self, start: Path) -> Path | None:
+        for candidate in (start, *start.parents):
+            if (candidate / STANDALONE_MARKER).is_file():
+                return candidate
+        return None
 
     def verify(self, member_root: Path, *, trusted_keys: Sequence[str], deep: bool) -> tuple[dict[str, object], ...]:
         path = member_root / _SEAL
         if not path.is_file():
             absent = sealing.SealVerification(False, sealing.INVALID, "not sealed", (), (), ())
             return (absent.as_entry("toy", member_root.name),)
-        seal = sealing.read_seal(path)
-        base = sealing.verify_seal_body(seal, trusted_keys=trusted_keys)
+        layered = sealing.read_layered_seal(path)
+        seal = layered.seal
+        base = sealing.verify_layered_seal(layered, trusted_keys=trusted_keys)
         actual = file_records(member_root, exclusions=(_SEAL,), shake256=seal.format_version == 2)
         combined = sealing._combine(base, sealing.diff_records(list(seal.records), actual))
         return (combined.as_entry("toy", member_root.name),)
@@ -144,7 +156,7 @@ class ToyMemberHandler:
 
 
 class LegacyToyMemberHandler:
-    """The toy as a handler released before version 2 seals: no ``seal_file`` and no ``upgrade_seal``."""
+    """The toy as a handler released before version 2 seals: no ``seal_file`` and no upgrade capability."""
 
     def __init__(self) -> None:
         self._toy = ToyMemberHandler()

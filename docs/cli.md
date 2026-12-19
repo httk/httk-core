@@ -121,32 +121,46 @@ or an operational error.
 ## httk identity
 
 The core-owned `httk identity` command manages the named operator identities in
-the same `identity.json` store. Each named identity has its own signing key; the
-first added becomes the default:
+the same `identity.json` store. Each named identity owns a key ring with one
+default key; the first identity added becomes the default identity:
 
 ```console
 httk identity add alice --name "Alice" --email alice@example.test [--algorithm ALGORITHM]
 httk identity add ci_bot --name "CI" --email ci@example.test --default
 httk identity list --json
 httk identity show [--json] [SHORT]
-httk identity key [SHORT]
+httk identity key [SELECTOR] [--all]
 httk identity rekey [SHORT] [--algorithm ALGORITHM]
+httk identity use-key SHORT#SELECTOR
+httk identity add-key SHORT FILE
+httk identity remove-key SHORT#SELECTOR [--yes]
 httk identity default alice
 httk identity remove ci_bot ...
 ```
 
-`show` describes one identity, including its algorithm and key file paths, and
-`key` prints only its `<algorithm>:<base64>` public key, ready to paste. Both use the default identity
-when `SHORT` is omitted; `key` exits `2` rather than print anything when there is
-no usable key.
+A selector is `SHORT` (the default key), `SHORT#ALGORITHM` (the ring's only key
+of that algorithm) or `SHORT#sha256:HEX` (a fingerprint prefix of at least 8
+hex digits). `show` describes one identity and lists its ring: algorithm, full
+fingerprint, the default marker and the verify-only, legacy-slot and ambiguous
+markers, and any incomplete key pair (an orphan) under its
+`SHORT#sha256:<fpr16>` selector. `key` prints the selected public key as `<algorithm>:<base64>`, ready
+to paste, or with `--all` every key of the ring. Both use the default identity
+when the identity is omitted; `key` exits `2` rather than print anything when
+there is no key.
 
-`rekey` gives an identity a fresh key and keeps the old key as the identity
-`<short>-<old algorithm>` (for example `alice-ed25519`), then prints the
-follow-ups; rerunning it finishes an interrupted rekey (see {doc}`identity`).
+`rekey` adds a fresh immutable key pair to the ring and makes it the default,
+keeping the name, email, short name and older keys; it prints the follow-ups.
+`use-key` moves the default. `add-key` imports a `.seed` or `.pub` file (a
+`.pub` alone is a verify-only key); the seed of an incomplete key pair restores
+that pair's public key file. `remove-key` deletes a non-default key after
+a confirmation naming its full fingerprint, or the files of the incomplete key
+pair its `SHORT#sha256:<fpr16>` names unless the default-key pointer names it;
+`--yes` pre-confirms, and without a terminal it is required.
 
-`remove` forgets an identity's attribution but deliberately leaves its key files
-on disk, so a signature it already produced stays verifiable. See
-{doc}`identity` for the identity model these commands drive.
+`remove` forgets identities and renames their key files to
+`keys/removed-<short>-<fpr16>.*`, so they belong to no ring and a later identity
+of the same short name never inherits them. See {doc}`identity` for the key
+ring model these commands drive.
 
 ## Project initialization options
 
@@ -169,17 +183,37 @@ removes installed ones by URI or name; each continues after a failing item and
 exits `1` if any failed. See {doc}`projects` for the selection, git URI and
 manifest rules.
 
-The signing verbs rebuild older signed documents in the newest formats with
-`--upgrade` (see {doc}`sealing`):
+Older signed documents are never rebuilt. `httk project upgrade` adds the
+current keys' signatures to them as signature layers, and `httk project rekey`
+rotates the project key and then upgrades (see {doc}`sealing` and
+{doc}`projects`):
 
 ```console
-httk project manifest --upgrade [--trusted-key KEY]...
-httk project seal --upgrade [--trusted-key KEY]...
+httk project upgrade [PATH] [--check] [--trusted-key KEY]... [--json]
+httk project rekey [PROJECT] [--algorithm ALGORITHM] [--revoke | --complete]
+httk project revoke-key KEY [--project PROJECT]
 ```
+
+`httk project upgrade` exits `0` when nothing is upgradeable or blocked, `5`
+when `--check` finds upgradeable documents, and `1` when a document is blocked
+(a member of a known kind below the project that was never registered is
+blocked too); it notes, with and without `--check`, when documents carry
+signature layers released *httk* cannot read. `httk project rekey` exits `1`
+when the upgrade it runs leaves a document blocked; it refuses with "project
+key changed concurrently; rerun" when another rekey claimed the same pin, and
+refuses while a rotation marker for the current pin is there: if no other
+rekey is running, `--complete` completes the interrupted rekey (see
+{doc}`projects`). `httk project revoke-key KEY` revokes a `former` project key
+(given as key text, full `sha256:` fingerprint or `.pub` file) and exits `1`
+when a document trusted only through it lost trust; the current key is revoked
+with `httk project rekey --revoke`.
 
 `httk project verify` exits `0` (trusted), `3` (valid, untrusted signer), `1`
 (invalid) or `4` (`unverifiable`: the digests are good, but a signature uses an
 algorithm this installation cannot check), and lists each signer's algorithm.
+When a document it verified can take current signatures, it prints one hint on
+stderr, `` hint: some documents can take current signatures; run `httk project upgrade` ``;
+its standard output, JSON included, is unchanged.
 
 ## File conversion
 

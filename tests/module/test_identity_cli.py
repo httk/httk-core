@@ -4,7 +4,7 @@ The library-level behaviour of operator identity — resolution order, literal
 selectors, signing, seed handling, key permissions — lives in
 ``httk.core.identity`` and is covered by ``tests/module/test_operator_identity.py``.
 What is covered here is only the command-line wiring: that ``httk setup`` and
-``httk identity add|list|show|key|default|remove`` drive the identity store in
+``httk identity add|list|show|key|default|remove`` and the key-ring commands drive the identity store in
 ``identity.json`` and report it the way operators depend on.
 """
 
@@ -18,7 +18,10 @@ from httk.core.crypto import default_signature_algorithm
 from httk.core.identity import (
     identity_key_paths,
     identity_public_key,
+    identity_ring,
+    keys_home,
     read_identity_config,
+    resolve_operator_identity,
     write_identity_config,
 )
 from httk.core.identity_cli import identity_command, setup_command
@@ -66,12 +69,14 @@ def test_root_help_prints_the_summaries(capsys: pytest.CaptureFixture[str]) -> N
 
 def test_setup_is_xdg_isolated_and_private_key_is_0600(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert _setup("--name", "A User", "--email", "a@example.test", "--non-interactive") == 0
-    private, public = identity_key_paths("a")
-    assert private.is_file() and public.is_file()
-    assert private.stat().st_mode & 0o777 == 0o600
+    (key,) = identity_ring("a")
+    assert key.seed_path is not None and key.seed_path.is_file() and key.public_path.is_file()
+    assert key.seed_path.stat().st_mode & 0o777 == 0o600
     stored = read_identity_config()
     assert stored["default_identity"] == "a"
+    # identity.json stays as released httk writes it; the default key is named by its pointer file.
     assert stored["identities"] == {"a": {"name": "A User", "email": "a@example.test"}}
+    assert (key.seed_path.parent / "identity-a.default").read_text(encoding="ascii") == key.fingerprint + "\n"
     assert "name" not in stored and "email" not in stored
     report = json.loads(capsys.readouterr().out)
     assert report == {
@@ -81,6 +86,7 @@ def test_setup_is_xdg_isolated_and_private_key_is_0600(tmp_path: Path, capsys: p
         "name": "A User",
         "public_key": report["public_key"],
         "algorithm": default_signature_algorithm(),
+        "fingerprint": key.fingerprint,
         "short": "a",
     }
     assert report["public_key"].startswith(default_signature_algorithm() + ":")
@@ -89,14 +95,16 @@ def test_setup_is_xdg_isolated_and_private_key_is_0600(tmp_path: Path, capsys: p
 def test_setup_reports_existing_identity_without_modifying_store(capsys: pytest.CaptureFixture[str]) -> None:
     assert _setup("--name", "First", "--email", "first@example.test", "--non-interactive") == 0
     capsys.readouterr()
-    seed_before = identity_key_paths("first")[0].read_bytes()
+    seed_path = resolve_operator_identity("first").seed_path
+    assert seed_path is not None
+    seed_before = seed_path.read_bytes()
     config_before = read_identity_config()
     assert _setup("--name", "Second", "--email", "second@example.test", "--non-interactive") == 0
     report = json.loads(capsys.readouterr().out)
     assert report["created"] is False
     assert report["short"] == "first"
     assert read_identity_config() == config_before
-    assert identity_key_paths("first")[0].read_bytes() == seed_before
+    assert seed_path.read_bytes() == seed_before
 
 
 def test_setup_non_interactive_refuses_a_missing_value(capsys: pytest.CaptureFixture[str]) -> None:
@@ -119,7 +127,7 @@ def test_setup_refuses_ambiguous_identities_with_default_guidance(capsys: pytest
 
 
 def test_identity_cli_round_trip_and_key_permissions(capsys: pytest.CaptureFixture[str]) -> None:
-    assert _identity("add", "alice", "--name", "Alice", "--email", "alice@example.test") == 0
+    assert _identity("add", "alice", "--name", "Alice", "--email", "alice@example.test", "--algorithm", "ed25519") == 0
     first = json.loads(capsys.readouterr().out)
     assert first["default"]
     assert identity_key_paths("alice")[0].stat().st_mode & 0o777 == 0o600
@@ -139,9 +147,14 @@ def test_identity_cli_round_trip_and_key_permissions(capsys: pytest.CaptureFixtu
 
     assert _identity("default", "ci_bot") == 0
     capsys.readouterr()
+    (ci_key,) = identity_ring("ci_bot")
     assert _identity("remove", "ci_bot") == 0
     output = capsys.readouterr().out
-    assert "identity-ci_bot.seed" in output and identity_key_paths("ci_bot")[0].exists()
+    assert "removed-ci_bot-" in output
+    # The key files leave every ring but stay on disk.
+    stem = f"removed-ci_bot-{ci_key.fingerprint.removeprefix('sha256:')[:16]}"
+    assert (keys_home() / f"{stem}.seed").is_file() and (keys_home() / f"{stem}.pub").is_file()
+    assert not any(path.name.startswith("identity-ci_bot") for path in keys_home().iterdir())
     assert read_identity_config()["default_identity"] == "alice"
 
 
@@ -222,17 +235,19 @@ def test_identity_show_and_key_default_to_the_default_identity(capsys: pytest.Ca
     assert _identity("key") == 0
     assert capsys.readouterr().out == f"{identity_public_key()}\n"
     assert _identity("key", "ci_bot") == 0
-    assert capsys.readouterr().out == f"{identity_public_key(identity_key_paths('ci_bot')[0])}\n"
+    assert capsys.readouterr().out == f"{identity_public_key(resolve_operator_identity('ci_bot').seed_path)}\n"
 
     assert _identity("show", "--json") == 0
     shown = json.loads(capsys.readouterr().out)
     assert shown["short"] == "alice" and shown["default"] and shown["public_key"] == identity_public_key()
-    assert shown["private_key_file"] == str(identity_key_paths("alice")[0])
+    assert [key["private_key_file"] for key in shown["keys"]] == [str(resolve_operator_identity("alice").seed_path)]
+    assert shown["keys"][0]["default"] and not shown["keys"][0]["verify_only"]
     assert _identity("show", "ci_bot") == 0
     printed = capsys.readouterr().out
     assert "short: ci_bot\n" in printed and "default: no\n" in printed
     assert f"algorithm: {default_signature_algorithm()}\n" in printed
     assert f"public_key: {default_signature_algorithm()}:" in printed
+    assert f"  * {default_signature_algorithm()} sha256:" in printed
 
 
 @pytest.mark.parametrize("subcommand", ["show", "key"])
@@ -250,9 +265,10 @@ def test_identity_show_and_key_refuse_without_a_usable_identity(
 
 
 def test_identity_key_refuses_a_missing_seed(capsys: pytest.CaptureFixture[str]) -> None:
-    assert _identity("add", "alice", "--name", "Alice", "--email", "alice@example.test") == 0
+    assert _identity("add", "alice", "--name", "Alice", "--email", "alice@example.test", "--algorithm", "ed25519") == 0
     capsys.readouterr()
     identity_key_paths("alice")[0].unlink()
     assert _identity("key") == 2
     captured = capsys.readouterr()
-    assert captured.out == "" and "has no signing key" in captured.err
+    # The default-key pointer names the key whose seed is gone: never read as "no key", nor guessed past.
+    assert captured.out == "" and "but its ring holds no key" in captured.err

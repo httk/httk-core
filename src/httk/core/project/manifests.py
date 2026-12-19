@@ -8,8 +8,13 @@ internals, so payloads stay covered while working scratch does not.
 
 This httk writes version 3, whose records carry a SHAKE256 digest next to the
 SHA-256 one, whose header binds its signers, and which any supported signature
-algorithm signs. Version 2 (Ed25519 only) is still verified, and
-:func:`upgrade_manifest` rebuilds a trusted version 2 manifest as version 3.
+algorithm signs. Version 2 (Ed25519 only) is still verified, unchanged.
+
+A manifest file may also carry signature layers
+(:mod:`httk.core.project.layers`) over its original ``.jsonl.bz2`` bytes:
+``httk project upgrade`` adds the current signatures to an older manifest that
+way, so no manifest is ever rebuilt. :func:`verify_manifest` and
+:func:`verify_layered_manifest` accept one.
 
 Verification answers the two questions a signature always raises separately —
 *does this manifest still describe this tree* (the digests and signature) and
@@ -27,7 +32,7 @@ import os
 import re
 import stat
 import tempfile
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -38,12 +43,11 @@ from ..crypto import (
     SIGNATURE_ALGORITHMS,
     PrivateKey,
     PublicKey,
-    SignatureAlgorithmUnavailable,
     ed25519_verify,
     signature_algorithm_available,
 )
 from ..format_messages import require_document_version, unsupported_signature_algorithm_message
-from ..identity import local_public_keys
+from ..identity import _ring_snapshot
 from ..records import file_records
 from ..register.members import project_member_handler
 from ._signatures import UNVERIFIABLE, check_bound_signatures, is_trusted, untrusted_reason
@@ -55,11 +59,15 @@ from .anchor import (
     format_public_key,
     key_fingerprint,
     pinned_project_key,
+    project_key_history,
+    project_seed_name,
     read_project,
     read_public_key_file,
     require_project,
     trusted_project_keys,
+    without_revoked_keys,
 )
+from .layers import LayeredDocument, LayeredError, LayeredVerification, is_layered, read_layered, verify_layered
 from .members import project_members
 
 __all__ = [
@@ -72,9 +80,10 @@ __all__ = [
     "ManifestVerification",
     "create_manifest",
     "project_exclusions",
+    "read_layered_manifest",
     "resolve_trusted_keys",
-    "upgrade_manifest",
     "verdict_for_key",
+    "verify_layered_manifest",
     "verify_manifest",
 ]
 
@@ -88,6 +97,8 @@ _DOMAIN = b"httk-project-manifest-v2\0"
 _DOMAIN_V3 = b"httk-project-manifest-v3\0"
 _HASH_V3 = "shake256-512"
 _ROLE_PROJECT = "project"
+#: The exact members of a version 3 manifest header.
+_HEADER_MEMBERS_V3 = frozenset({"format", "format_version", "project_id", "hash", "signers", "exclusions"})
 
 #: The signature verified and the signing key is a pinned trust anchor.
 VALID_TRUSTED = "valid_trusted"
@@ -143,14 +154,12 @@ def project_exclusions(metadata: dict[str, object]) -> tuple[str, ...]:
     return (*DEFAULT_MANIFEST_EXCLUSIONS, *(str(item) for item in configured))
 
 
-#: The names, under ``httk_project/keys``, of the seeds a project rekey retired.
-_RETIRED_SEED = re.compile(r"project\.retired-([1-9][0-9]*)\.seed\Z")
-
 #: The temporary files the atomic writes of a rekey or an upgrade leave behind
 #: when they are killed, by directory below ``httk_project`` and exact name:
-#: :func:`tempfile.mkstemp` names (eight characters of ``[a-z0-9_]``) after the
-#: prefixes of ``project.json`` and ``seal.json`` (``write_json_atomic``), the
-#: manifest (:func:`_publish_bytes`) and ``keys/project.pub``.
+#: eight characters of ``[a-z0-9_]`` after the prefixes of ``project.json`` and
+#: ``seal.json`` (``write_json_atomic``), the manifest (:func:`_publish_bytes`
+#: and :func:`~httk.core.project.layers.append_layer`) and ``keys/project.pub``
+#: (written by earlier development builds).
 _TRANSACTION_TEMPORARIES = (
     ((), re.compile(r"\.(?:project\.json|manifest\.jsonl\.bz2|seal\.json)\.tmp\.[a-z0-9_]{8}\Z")),
     (("keys",), re.compile(r"\.project\.pub\.[a-z0-9_]{8}\Z")),
@@ -243,6 +252,10 @@ def _remove_transaction_temporaries(root: Path, recorded: Collection[str] | None
     return removed
 
 
+#: The most bytes a project key file is read for; no key file is anywhere near it.
+_KEY_FILE_LIMIT = 65536
+
+
 def _read_project_key_file(project: Path, name: str) -> bytes:
     """Read ``httk_project/keys/<name>`` of *project* through protected, no-follow descriptors.
 
@@ -257,7 +270,7 @@ def _read_project_key_file(project: Path, name: str) -> bytes:
     :return: The file's bytes.
     :raises FileNotFoundError: If the file does not exist.
     :raises ValueError: If the platform cannot read it protected, a path component is a symlink, or the file is
-        not an independent regular file.
+        not an independent regular file of at most 64 KiB.
     """
 
     location = project / PROJECT_DIRECTORY / "keys" / name
@@ -285,7 +298,10 @@ def _read_project_key_file(project: Path, name: str) -> bytes:
         status = os.fstat(stream.fileno())
         if not stat.S_ISREG(status.st_mode) or status.st_nlink != 1:
             raise ValueError(f"project key file is not an independent regular file: {location}")
-        return stream.read()
+        data = stream.read(_KEY_FILE_LIMIT + 1)
+    if len(data) > _KEY_FILE_LIMIT:
+        raise ValueError(f"project key file is larger than any key file, {_KEY_FILE_LIMIT} bytes: {location}")
+    return data
 
 
 def _parse_project_seed(data: bytes, location: Path) -> PrivateKey:
@@ -299,12 +315,56 @@ def _parse_project_seed(data: bytes, location: Path) -> PrivateKey:
         raise ValueError(f"cannot read project signing seed: {location}: {exc}") from exc
 
 
-def _project_seed(project: Path, name: str = "project.seed") -> PrivateKey:
-    """Return the key one project seed file holds, read through :func:`_read_project_key_file`.
+def _pin_seed_name(project: Path, pinned: str | None) -> str:
+    """Return the name of the seed that holds the pinned key: its ``project~<fpr16>.seed``, else ``project.seed``.
 
-    An absent, unsafe or malformed seed is a :class:`ValueError`.
+    Without a pin it is ``project.seed``, as released.
     """
 
+    if pinned is not None:
+        name = project_seed_name(pinned)
+        if os.path.lexists(project / PROJECT_DIRECTORY / "keys" / name):
+            return name
+    return "project.seed"
+
+
+#: The remedy of a project that records a ``key_history`` but lost its pin: nothing guesses the current key.
+_LOST_PIN_REMEDY = "restore project.json's public_key to the current pin by hand; `httk project repair` reports it"
+_LOST_PIN = (
+    "project.json pins no public key but records a key_history, so the project key does not sign: a rekeyed "
+    f"project that lost its pin cannot tell its current key from a retired one; {_LOST_PIN_REMEDY}"
+)
+
+
+def _refuse_lost_pin(metadata: Mapping[str, object]) -> None:
+    """Refuse project-role signing in a project that records a ``key_history`` but pins no key.
+
+    Signing without a pin is the released allowance of a project that was
+    never rekeyed; once a project has a history, the seed ``keys/project.seed``
+    may hold a former or revoked key, so nothing signs as the project until
+    its pin is restored.
+
+    :param metadata: The project metadata.
+    :raises ValueError: If the project pins no key and records a history.
+    """
+
+    if pinned_project_key(metadata) is None and project_key_history(metadata):
+        raise ValueError(_LOST_PIN)
+
+
+def _project_signing_seed(project: Path) -> tuple[str, bytes, PrivateKey]:
+    """Return the name, bytes and key of the seed that matches the pin, read through protected descriptors.
+
+    The seed is ``keys/project~<fpr16>.seed`` of the pinned key when it
+    exists, else ``keys/project.seed``; where its algorithm runs here, the key
+    it derives must be the pinned ``public_key`` (when there is a pin). A
+    project with a ``key_history`` but no pin has no signing seed.
+    """
+
+    metadata = read_project(project)
+    _refuse_lost_pin(metadata)
+    pinned = pinned_project_key(metadata)
+    name = _pin_seed_name(project, pinned)
     location = project / PROJECT_DIRECTORY / "keys" / name
     try:
         data = _read_project_key_file(project, name)
@@ -312,75 +372,105 @@ def _project_seed(project: Path, name: str = "project.seed") -> PrivateKey:
         raise ValueError(f"cannot read project signing seed: {location}") from exc
     except ValueError as exc:
         raise ValueError(f"cannot read project signing seed: {exc}") from exc
-    return _parse_project_seed(data, location)
+    key = _parse_project_seed(data, location)
+    if pinned is not None and signature_algorithm_available(key.algorithm) and key.public_key.text != pinned:
+        raise ValueError(
+            f"no project seed matches the pinned public_key ({key_fingerprint(pinned)}): {location} holds another "
+            "key; repair the project first"
+        )
+    return name, data, key
 
 
 def _project_private_key(project: Path) -> PrivateKey:
-    """Return the project's signing key, of whatever algorithm its seed file names.
+    """Return the project's signing key: the seed that matches the pinned ``public_key``, of whatever algorithm.
 
-    The seed is read through protected descriptors, and the key it derives
-    must be the ``public_key`` that ``project.json`` pins (when it pins one).
+    That is ``keys/project~<fpr16>.seed`` of the pinned key, written by
+    ``httk project rekey``, or the original ``keys/project.seed``, read through
+    protected descriptors.
     """
 
-    key = _project_seed(project)
-    pinned = pinned_project_key(read_project(project))
-    if pinned is not None and signature_algorithm_available(key.algorithm) and key.public_key.text != pinned:
-        raise ValueError(
-            f"the project seed {project / PROJECT_DIRECTORY / 'keys' / 'project.seed'} does not match the pinned "
-            "public_key; repair the project first"
-        )
-    return key
+    return _project_signing_seed(project)[2]
 
 
-def _project_signer_keys(project: Path, metadata: Mapping[str, object]) -> set[str]:
-    """Return every key that may have signed as this project: its pins and its current and retired seeds.
+def _project_lineage(metadata: Mapping[str, object]) -> dict[str, str]:
+    """Map the fingerprint of every key of the project's lineage to its status: ``current``, ``former``, ``revoked``."""
 
-    A seed whose key this installation cannot derive, or that cannot be read
-    safely, contributes nothing.
+    pinned = pinned_project_key(metadata)
+    lineage = {} if pinned is None else {key_fingerprint(pinned): "current"}
+    lineage.update((entry.fingerprint, entry.status) for entry in project_key_history(metadata))
+    return lineage
+
+
+def _check_signer_designations(project: Path | None, signers: Sequence[tuple[str, PublicKey]]) -> None:
+    """Refuse a signer whose key is designated twice, in the context of *project*.
+
+    This is the one fingerprint-based check every signature made in a project
+    passes — seals, manifests and exports alike, at resolution and again
+    immediately before publication. ``project.json`` and the key rings are
+    read once per call, whatever the number of signers. A project-role key
+    must be the project's current pin (when it has one): keys resolved before
+    a rekey or a revocation never sign afterwards; a project that records a
+    ``key_history`` but lost its pin signs as the project not at all. A key of
+    the project's lineage (its current, former or revoked key) signs only as
+    the project, never as an identity nor through a seed-file ref; the
+    project's key is never also held by an identity's key ring; and a
+    seed-file ref never signs with a key several identities' rings hold. An
+    identity-role key several identities' rings hold never signs, as at its
+    resolution: that one rule also applies outside a project (*project*
+    ``None``), where nothing else is refused.
+
+    :param project: The project root, or ``None``.
+    :param signers: Each signer's role (``project``, ``identity`` or ``file``) and public key.
+    :raises ValueError: If a project-role key is not the current pin or the project lost its pin, a signer is
+        designated twice, or the key rings cannot be read to tell.
     """
 
-    keys = set(trusted_project_keys(metadata))
-    names = ["project.seed"]
-    with contextlib.suppress(OSError):
-        names.extend(
-            entry.name
-            for entry in (project / PROJECT_DIRECTORY / "keys").iterdir()
-            if _RETIRED_SEED.fullmatch(entry.name)
-        )
-    for name in names:
-        try:
-            keys.add(_project_seed(project, name).public_key.text)
-        except (ValueError, SignatureAlgorithmUnavailable):
-            continue
-    return keys
-
-
-def _canonical_keys(values: Iterable[object]) -> set[str]:
-    """Return the canonical texts of the public keys among *values*, skipping anything else."""
-
-    keys: set[str] = set()
-    for value in values:
-        with contextlib.suppress(ValueError):
-            keys.add(canonical_public_key(str(value)))
-    return keys
-
-
-def _refuse_unrelated_local_signers(signing: Iterable[str], old_signers: Iterable[str], what: str) -> None:
-    """Refuse to sign with a local identity key, whatever its role, unless a local identity signed the old document.
-
-    An upgrade or a rekey never adds the signature of an operator's identity to
-    content no local identity signed — also not through a project seed that
-    holds an identity key; that is a :class:`ValueError`.
-    """
-
-    local = set(local_public_keys())
-    if local & set(old_signers):
+    if not signers:
         return
-    for key in signing:
-        if key in local:
+    if project is None:
+        signers = [(role, public) for role, public in signers if role == "identity"]
+        lineage: dict[str, str] = {}
+        pinned = None
+    else:
+        metadata = read_project(project)
+        lineage = _project_lineage(metadata)
+        pinned = pinned_project_key(metadata)
+        if pinned is None and any(role == _ROLE_PROJECT for role, _public in signers):
+            _refuse_lost_pin(metadata)
+    owners: Mapping[str, Sequence[str]] | None = None
+    for role, public in signers:
+        fingerprint = public.fingerprint
+        if role == _ROLE_PROJECT and pinned is not None and fingerprint != key_fingerprint(pinned):
+            what = f"its {lineage[fingerprint]} key" if fingerprint in lineage else "no key of its lineage"
             raise ValueError(
-                f"the key {key_fingerprint(key)} that would sign is a local identity key, but no local identity "
-                f"signed the old {what}; nothing here may sign it"
+                f"the project-role key {fingerprint} is not this project's current key {key_fingerprint(pinned)} "
+                f"({what}): the pin moved since the key was resolved; resolve the `project` signing key again"
+            )
+        if role != _ROLE_PROJECT and fingerprint in lineage:
+            what = "an identity" if role == "identity" else "a seed-file ref"
+            raise ValueError(
+                f"the {role} key {fingerprint} is this project's {lineage[fingerprint]} project key, which signs only "
+                f"as the project, never as {what}; sign with the `project` ref, and remove the key from an identity's "
+                "key ring with `httk identity remove-key SHORT#" + fingerprint + "`"
+            )
+        if owners is None:
+            try:
+                owners = _ring_snapshot().owners
+            except ValueError as exc:
+                raise ValueError(
+                    f"cannot tell whether the {role} key {fingerprint} is an identity's key: {exc}"
+                ) from exc
+        holders = sorted(owners.get(fingerprint, ()))
+        if role == _ROLE_PROJECT and holders:
+            raise ValueError(
+                f"the project key {fingerprint} is also in the key ring of {', '.join(holders)}, so it is ambiguous "
+                f"and does not sign; remove it from the ring with `httk identity remove-key {holders[0]}#{fingerprint}`"
+            )
+        if role != _ROLE_PROJECT and len(holders) > 1:
+            what = "identity" if role == "identity" else "seed-file"
+            raise ValueError(
+                f"the {what} key {fingerprint} is in the key rings of {', '.join(holders)}, so it is ambiguous and "
+                "does not sign; remove it from one ring with `httk identity remove-key`"
             )
 
 
@@ -487,6 +577,7 @@ def create_manifest(
     with _member_guards(root):
         exclusions = (*exclusions, *_member_exclusions(root))
         key = _project_private_key(root)
+        _check_signer_designations(root, [(_ROLE_PROJECT, key.public_key)])
         header: dict[str, object] = {
             "format": _FORMAT,
             "format_version": 3,
@@ -496,7 +587,10 @@ def create_manifest(
             "exclusions": list(exclusions),
         }
         records = file_records(root, exclusions=exclusions, shake256=True)
-        _publish_bytes(destination, _manifest_v3_bytes(header, records, [key]))
+        data = _manifest_v3_bytes(header, records, [key])
+        # Publication: the key must still be the pin, after a snapshot that may have taken a while.
+        _check_signer_designations(root, [(_ROLE_PROJECT, key.public_key)])
+        _publish_bytes(destination, data)
     return destination
 
 
@@ -531,12 +625,31 @@ class _Manifest:
 
 
 def _read_manifest(path: Path) -> _Manifest:
-    """Read, decompress and structurally validate one manifest of a version this httk reads."""
+    """Read, decompress and structurally validate one plain manifest of a version this httk reads.
+
+    A layered manifest is refused, never unwrapped: only the layer-aware
+    readers (:func:`read_layered_manifest`, :func:`verify_manifest`) read one.
+    :func:`_read_layered` reads either.
+    """
 
     try:
         data = path.read_bytes()
+    except OSError as exc:
+        raise ValueError(f"cannot decompress manifest: {path}") from exc
+    if is_layered(data):
+        raise ValueError(
+            f"{path} is a layered manifest (signature layers over a manifest); this operation does not read "
+            "layered manifests"
+        )
+    return _parse_manifest(data, path)
+
+
+def _parse_manifest(data: bytes, path: Path) -> _Manifest:
+    """Decompress and structurally validate the bytes of one manifest of a version this httk reads."""
+
+    try:
         raw = bz2.decompress(data)
-    except (OSError, EOFError) as exc:
+    except (OSError, EOFError, ValueError) as exc:
         raise ValueError(f"cannot decompress manifest: {path}") from exc
     lines = raw.splitlines(keepends=True)
     if len(lines) < 2 or any(not line.endswith(b"\n") for line in lines):
@@ -554,6 +667,8 @@ def _read_manifest(path: Path) -> _Manifest:
     if header.get("format") != _FORMAT:
         raise ValueError(f"{path} is not an {_FORMAT} document")
     version = require_document_version(header, location=path, format_name=_FORMAT, supported=_VERSIONS)
+    if version == 3 and set(header) != _HEADER_MEMBERS_V3:
+        raise ValueError(f"{path}: a version 3 manifest header has exactly the members {sorted(_HEADER_MEMBERS_V3)}")
     return _Manifest(version, header, values[1:-1], trailer, b"".join(lines[:-1]), data)
 
 
@@ -574,6 +689,7 @@ class ManifestVerification:
     :param trusted_keys: Record the trust anchors consulted.
     :param signers: Record the fingerprints of the signatures that verified.
     :param signer_algorithms: Record the algorithm of each verified signature, parallel to *signers*.
+    :param layered: Record the base and per-layer results of a manifest with signature layers, else ``None``.
     """
 
     verdict: str
@@ -584,6 +700,7 @@ class ManifestVerification:
     trusted_keys: tuple[str, ...] = ()
     signers: tuple[str, ...] = ()
     signer_algorithms: tuple[str, ...] = ()
+    layered: LayeredVerification | None = None
 
     @property
     def valid(self) -> bool:
@@ -611,10 +728,10 @@ class ManifestVerification:
     def as_mapping(self) -> dict[str, object]:
         """Return the JSON representation of this verdict.
 
-        :return: JSON-compatible verification members.
+        :return: JSON-compatible verification members; a layered manifest's also carry ``base`` and ``layers``.
         """
 
-        return {
+        mapping: dict[str, object] = {
             "format": "httk-project-manifest-verification",
             "format_version": 2,
             "verdict": self.verdict,
@@ -626,6 +743,10 @@ class ManifestVerification:
             "signers": list(self.signers),
             "signer_algorithms": list(self.signer_algorithms),
         }
+        if self.layered is not None:
+            mapping["base"] = self.layered.base.as_mapping()
+            mapping["layers"] = [layer.as_mapping() for layer in self.layered.layers]
+        return mapping
 
 
 def _fingerprint_anchor(text: str) -> str | None:
@@ -648,7 +769,8 @@ def resolve_trusted_keys(
 
     An entry of *trusted_keys* is a recorded key — ``<algorithm>:BASE64`` or
     the bare base64 of an Ed25519 key — a ``sha256:`` key fingerprint, or the
-    path of a ``*.pub`` file holding a key.
+    path of a ``*.pub`` file holding a key. A key the project has revoked is
+    never an anchor, also not when it is named explicitly.
 
     :param project: Locate the project whose pinned keys to include.
     :param trusted_keys: Add explicit recorded keys, fingerprints or public-key files.
@@ -657,6 +779,7 @@ def resolve_trusted_keys(
     """
 
     keys: list[str] = []
+    metadata: Mapping[str, object] = {}
     if project is not None:
         try:
             metadata = read_project(project)
@@ -667,7 +790,7 @@ def resolve_trusted_keys(
         recorded = _explicit_anchor(str(supplied))
         if recorded not in keys:
             keys.append(recorded)
-    return tuple(keys)
+    return without_revoked_keys(metadata, keys)
 
 
 def _explicit_anchor(text: str) -> str:
@@ -829,12 +952,141 @@ def _check_project_id(root: Path, manifest: _Manifest) -> str | None:
     return None
 
 
-def _verify(root: Path, path: Path, trusted: Sequence[str], accepted: Sequence[str] | None) -> ManifestVerification:
-    """Verify one manifest against *root* and classify its signers."""
+def _read_layered(path: Path) -> tuple[LayeredDocument, _Manifest]:
+    """Read one manifest file layer-aware; a bad base inside a layered file is a :class:`LayeredError`."""
 
-    manifest = _read_manifest(path)
-    exclusions = manifest.exclusions
+    document = read_layered(path)
+    try:
+        return document, _parse_manifest(document.base, path)
+    except ValueError as exc:
+        if document.layers:
+            raise LayeredError(f"the base of the layered file {path} is not a valid manifest: {exc}") from exc
+        raise
+
+
+def read_layered_manifest(manifest: str | os.PathLike[str]) -> LayeredDocument:
+    """Read one manifest file, plain or layered, layer-aware.
+
+    The base is the original ``.jsonl.bz2`` bytes and must be a manifest of a
+    version this httk reads.
+
+    :param manifest: The manifest file.
+    :return: The base bytes and the signature layers over them; a plain manifest has no layers.
+    :raises LayeredError: If the file is layered but its framing, a layer or its base is invalid.
+    :raises ValueError: If a plain file is not a manifest of a version this httk reads.
+    :raises OSError: If the file cannot be read.
+    """
+
+    return _read_layered(Path(manifest))[0]
+
+
+def _verify_layers(
+    document: LayeredDocument, manifest: _Manifest, path: Path, trusted: Sequence[str], accepted: Sequence[str] | None
+) -> ManifestVerification:
+    """Check a manifest's base signatures and its layers, but not the tree it describes."""
+
     signed = _verify_signature(manifest, path, trusted, accepted)
+    result = verify_layered(document, lambda _base: signed, trusted_keys=trusted, accepted_algorithms=accepted)
+    if not document.layers:
+        return replace(signed, verdict=result.verdict, reason=result.reason)
+    return replace(
+        signed,
+        verdict=result.verdict,
+        reason=result.reason,
+        signers=result.signers,
+        signer_algorithms=result.signer_algorithms,
+        layered=result,
+    )
+
+
+@dataclass(frozen=True)
+class _CheckedManifest:
+    """One manifest file read layer-aware and checked at signature level, for upgrade planning.
+
+    :param document: The base bytes and the signature layers.
+    :param verification: The signature-level verdict of the base and the layers.
+    :param problem: Why it is not this project's manifest, or ``None``.
+    :param signer_keys: The key text of every signature it carries, checkable here or not.
+    """
+
+    document: LayeredDocument
+    verification: ManifestVerification
+    problem: str | None
+    signer_keys: tuple[str, ...]
+
+
+def _read_verified_manifest(
+    path: Path, root: Path, trusted: Sequence[str], accepted: Sequence[str] | None
+) -> _CheckedManifest:
+    """Read one manifest layer-aware, verify its signatures and check that it names the project at *root*.
+
+    The same project check verification applies, without hashing the tree.
+    """
+
+    document, manifest = _read_layered(path)
+    if manifest.version == 2:
+        keys = [f"ed25519:{manifest.header.get('public_key')}"]
+    else:
+        signers = manifest.header.get("signers")
+        keys = [str(item.get("key")) for item in signers if isinstance(item, dict)] if isinstance(signers, list) else []
+    keys.extend(str(signer.get("key")) for layer in document.layers for signer in layer.signers)
+    signed = _verify_layers(document, manifest, path, trusted, accepted)
+    return _CheckedManifest(document, signed, _check_project_id(root, manifest), tuple(keys))
+
+
+def _recorded_manifest_paths(path: Path) -> frozenset[str]:
+    """Return every path a manifest file records.
+
+    :param path: The manifest file, plain or layered.
+    :return: The recorded paths.
+    :raises ValueError: If the manifest cannot be parsed.
+    :raises OSError: If it cannot be read.
+    """
+
+    return _read_layered(path)[1].recorded_paths
+
+
+def verify_layered_manifest(
+    manifest: str | os.PathLike[str],
+    *,
+    trusted_keys: Sequence[str | os.PathLike[str]] | None = None,
+    accepted_algorithms: Sequence[str] | None = None,
+) -> ManifestVerification:
+    """Verify one manifest file and its signature layers at signature level, without the tree.
+
+    The base manifest (version 2 or 3) verifies as :func:`verify_manifest`
+    verifies its signatures, and the layers as
+    :func:`~httk.core.project.layers.verify_layered` verifies them: the
+    manifest is ``valid_trusted`` when any checkable signature, in the base or
+    a layer, is trusted under *trusted_keys* and *accepted_algorithms*. A file
+    whose layered framing is invalid is ``invalid``.
+
+    :param manifest: The manifest file.
+    :param trusted_keys: Trust anchors: recorded keys, ``sha256:`` fingerprints or ``*.pub`` files.
+    :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+    :return: The signature verdict; a layered manifest's carries the base and per-layer results.
+    :raises ValueError: If a plain file is not a manifest of a version this httk reads, or an anchor is invalid.
+    :raises OSError: If the file cannot be read.
+    """
+
+    path = Path(manifest).expanduser().resolve()
+    trusted = resolve_trusted_keys(None, trusted_keys=trusted_keys)
+    try:
+        document, parsed = _read_layered(path)
+    except LayeredError as exc:
+        return ManifestVerification(INVALID, str(exc), path, "layered", trusted_keys=trusted)
+    return _verify_layers(document, parsed, path, trusted, accepted_algorithms)
+
+
+def _verify(root: Path, path: Path, trusted: Sequence[str], accepted: Sequence[str] | None) -> ManifestVerification:
+    """Verify one manifest, plain or layered, against *root* and classify its signers."""
+
+    try:
+        document, manifest = _read_layered(path)
+    except LayeredError as exc:
+        return ManifestVerification(INVALID, str(exc), path, "layered", trusted_keys=tuple(trusted))
+    exclusions = manifest.exclusions
+    signed = _verify_layers(document, manifest, path, trusted, accepted)
     if signed.verdict == INVALID:
         return signed
     problem = _check_project_id(root, manifest)
@@ -860,7 +1112,9 @@ def verify_manifest(
     a recorded value, a ``sha256:`` fingerprint, or the path of a ``*.pub``
     file. A signer counts as trusted only when its algorithm is among the
     project's ``accepted_signature_algorithms`` (when set). Versions 2 and 3
-    are verified; a version 2 manifest is Ed25519 only.
+    are verified; a version 2 manifest is Ed25519 only. A manifest with
+    signature layers is verified as :func:`verify_layered_manifest` verifies
+    it, and its base records against the tree.
 
     :param project: Locate the project to discover and verify.
     :param manifest: Select a manifest path instead of the project default.
@@ -881,188 +1135,3 @@ def verify_manifest(
     if not path.is_file():
         raise FileNotFoundError(path)
     return _verify(root, path, trusted, accepted)
-
-
-def _same_records(
-    recorded: Sequence[Mapping[str, object]],
-    actual: Sequence[Mapping[str, object]],
-    *,
-    shake256: bool,
-    tolerated: Collection[str] = (),
-) -> bool:
-    """Return whether a tree's records still equal the records a document recorded.
-
-    *actual* carries SHAKE256 digests; when the recorded document does not
-    (*shake256* false), they are left out of the comparison. A path in
-    *tolerated* must be present on both sides but may differ.
-
-    :param recorded: The records the old document recorded.
-    :param actual: The records read from the tree now, with SHAKE256 digests.
-    :param shake256: Whether the recorded records carry SHAKE256 digests.
-    :param tolerated: Paths whose records may differ.
-    :return: Whether the records agree.
-    """
-
-    def comparable(record: Mapping[str, object]) -> dict[str, object]:
-        return dict(record) if shake256 else {name: value for name, value in record.items() if name != "shake256"}
-
-    before = {str(record.get("path")): dict(record) for record in recorded}
-    after = {str(record.get("path")): comparable(record) for record in actual}
-    if len(before) != len(recorded) or set(before) != set(after):
-        return False
-    return all(before[path] == after[path] for path in before if path not in tolerated)
-
-
-def _manifest_signers(manifest: _Manifest, signed: ManifestVerification) -> tuple[set[str], set[str]]:
-    """Return the canonical keys of a verified manifest's project-role signers, and of all its signers."""
-
-    if manifest.version == 2:
-        keys = _canonical_keys([signed.public_key])
-        return keys, keys
-    signers = manifest.header.get("signers")
-    entries = [item for item in signers if isinstance(item, Mapping)] if isinstance(signers, list) else []
-    project = _canonical_keys(item.get("key") for item in entries if item.get("role") == _ROLE_PROJECT)
-    return project, _canonical_keys(item.get("key") for item in entries)
-
-
-def _rewrite_manifest(
-    root: Path,
-    path: Path,
-    *,
-    trusted: Sequence[str],
-    accepted: Sequence[str] | None,
-    project_keys: Collection[str],
-    tolerated: Collection[str] = (),
-    remove_temporaries: bool = False,
-) -> bool:
-    """Rebuild a trusted manifest as a version 3 manifest signed by the current project key.
-
-    The new manifest is rebuilt from the verified old one, never re-snapshotted:
-    its exclusions are taken verbatim, every file is read once for both
-    digests, and the SHA-256 records must equal the old ones (only the paths in
-    *tolerated* may differ). The trust anchors establish only that the old
-    manifest is valid; the project key signs only when a key of
-    *project_keys* signed it as the project (signer continuity), and never
-    when it is a local identity key that did not. A version change records
-    ``upgraded_from``; a same-version rewrite keeps the old one. The file is
-    replaced atomically and verified; a failing result restores the old
-    manifest. With *remove_temporaries*, once the old manifest is established
-    as this project's and the project seed matches its pin, the temporaries
-    an interrupted rekey or upgrade left are removed
-    (:func:`_remove_transaction_temporaries`), sparing what the old manifest records.
-
-    :param root: The project root.
-    :param path: The manifest to rebuild.
-    :param trusted: Trust anchors the old manifest must verify as ``valid_trusted`` against.
-    :param accepted: The accepted signature algorithms, or ``None`` for all.
-    :param project_keys: The keys that sign as this project; one must have signed the old manifest.
-    :param tolerated: Paths whose records may differ from the old manifest's.
-    :param remove_temporaries: Remove crash-left transaction temporaries before comparing the tree.
-    :return: Whether the manifest was rewritten.
-    :raises ValueError: If the old manifest is not trusted, was not signed by a project key, or the tree no
-        longer matches it.
-    """
-
-    with _member_guards(root):
-        old = _read_manifest(path)
-        signed = _verify_signature(old, path, trusted, accepted)
-        if signed.verdict != VALID_TRUSTED:
-            raise ValueError(
-                f"the manifest does not verify as trusted ({signed.verdict}: {signed.reason}); "
-                "only a valid_trusted manifest is rebuilt"
-            )
-        problem = _check_project_id(root, old)
-        if problem is not None:
-            raise ValueError(problem)
-        project_signers, all_signers = _manifest_signers(old, signed)
-        if not project_signers & set(project_keys):
-            raise ValueError(
-                "the manifest was not signed by a key of this project; a --trusted-key anchor establishes that "
-                "it is valid, not that this project signed it, so it is not re-signed: re-create it with "
-                "`httk project manifest` instead"
-            )
-        exclusions = old.exclusions
-        key = _project_private_key(root)
-        if remove_temporaries:
-            _remove_transaction_temporaries(root, old.recorded_paths)
-        actual = file_records(root, exclusions=exclusions, shake256=True)
-        if not _same_records(old.records, actual, shake256=old.version >= 3, tolerated=tolerated):
-            raise ValueError("the tree no longer matches the manifest; verify it and re-create the manifest")
-        _refuse_unrelated_local_signers([key.public_key.text], all_signers, "manifest")
-        header: dict[str, object] = {
-            "format": _FORMAT,
-            "format_version": 3,
-            "project_id": old.header.get("project_id"),
-            "hash": _HASH_V3,
-            "signers": [{"role": _ROLE_PROJECT, "key": key.public_key.text}],
-            "exclusions": list(exclusions),
-        }
-        if old.version != 3:
-            header["upgraded_from"] = {
-                "format_version": old.version,
-                "digest_algorithm": "sha256",
-                "digest": hashlib.sha256(old.data).hexdigest(),
-                "signers": [{"role": _ROLE_PROJECT, "key": signed.public_key}],
-            }
-        elif "upgraded_from" in old.header:
-            header["upgraded_from"] = old.header["upgraded_from"]
-        _publish_bytes(path, _manifest_v3_bytes(header, actual, [key]))
-        check = _verify(root, path, (key.public_key.text,), None)
-        if check.verdict != VALID_TRUSTED:
-            _publish_bytes(path, old.data)
-            raise ValueError(f"the rebuilt manifest does not verify ({check.verdict}: {check.reason}); it was restored")
-    return True
-
-
-def upgrade_manifest(
-    project: str | os.PathLike[str] | None = None,
-    *,
-    manifest: str | os.PathLike[str] | None = None,
-    trusted_keys: Sequence[str | os.PathLike[str]] | None = None,
-) -> bool:
-    """Upgrade a version 2 project manifest to version 3, re-signing it.
-
-    The old manifest must verify ``valid_trusted`` against the project's pins
-    plus *trusted_keys*, under the project's accepted-algorithm policy, and it
-    must have been signed by this project: by a pinned or trusted project key,
-    or by the key of the current or a retired project seed. An explicit
-    trust anchor establishes validity only, never that the project key may
-    re-sign. Its records and exclusions are kept verbatim; every file is read
-    once, its SHA-256 must equal the record, and its SHAKE256 digest is added.
-    The project key signs the new manifest, whose signed header records
-    ``upgraded_from``. A version 3 manifest is left alone. Once the old
-    manifest is established as this project's and the seed matches the pin,
-    the temporary files an interrupted rekey or upgrade left in
-    ``httk_project`` (which the exclusions of an older manifest do not name)
-    are removed, by their exact names only, through no-follow directory
-    descriptors, and never when the old manifest records them.
-
-    :param project: Locate the project, or use discovery when unset.
-    :param manifest: Select a manifest path instead of the project default.
-    :param trusted_keys: Add explicit trust anchors to the project keys.
-    :return: Whether the manifest was upgraded (``False`` when it already was version 3).
-    :raises ValueError: If the manifest is not trusted or not signed by this project, the tree changed, it
-        cannot be read, or a leftover temporary file cannot be told apart from a file of the user's.
-    :raises FileNotFoundError: If the selected manifest file is absent.
-    """
-
-    root = require_project(project)
-    trusted = resolve_trusted_keys(root, trusted_keys=trusted_keys)
-    path = (
-        Path(manifest).expanduser().resolve()
-        if manifest is not None
-        else root / PROJECT_DIRECTORY / "manifest.jsonl.bz2"
-    )
-    if not path.is_file():
-        raise FileNotFoundError(path)
-    if _read_manifest(path).version == 3:
-        return False
-    metadata = read_project(root)
-    return _rewrite_manifest(
-        root,
-        path,
-        trusted=trusted,
-        accepted=accepted_signature_algorithms(metadata),
-        project_keys=_project_signer_keys(root, metadata),
-        remove_temporaries=True,
-    )

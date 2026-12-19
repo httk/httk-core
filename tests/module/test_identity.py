@@ -1248,17 +1248,17 @@ def test_identity_seed_change_during_public_publish_is_refused(tmp_path: Path, m
     seed_path, public_path = _operator_key_paths(tmp_path, monkeypatch)
     original_seed = b"a" * 32
     replacement_seed = b"b" * 32
-    original_write = operator_identity_module._write_key_file_atomic
+    original_write = operator_identity_module._replace_key_entry
 
-    def change_seed_before_public(path: Path, text: str, mode: int) -> None:
-        if path == public_path:
+    def change_seed_before_public(directory: int, name: str, data: bytes, mode: int) -> None:
+        if name == public_path.name:
             seed_path.write_bytes(base64.b64encode(replacement_seed) + b"\n")
-        original_write(path, text, mode)
+        original_write(directory, name, data, mode)
 
     monkeypatch.setattr(
         operator_identity_module, "generate_private_key", lambda algorithm=None: PrivateKey("ed25519", original_seed)
     )
-    monkeypatch.setattr(operator_identity_module, "_write_key_file_atomic", change_seed_before_public)
+    monkeypatch.setattr(operator_identity_module, "_replace_key_entry", change_seed_before_public)
     with pytest.raises(ValueError, match="move it aside"):
         operator_identity_module.ensure_identity_key("race")
     assert seed_path.read_bytes() == base64.b64encode(replacement_seed) + b"\n"
@@ -1309,10 +1309,11 @@ def test_identity_seed_loser_durably_accepts_the_winner(tmp_path: Path, monkeypa
         path: str | os.PathLike[str], flags: int, mode: int = 0o777, *, dir_fd: int | None = None
     ) -> int:
         descriptor = original_open(path, flags, mode, dir_fd=dir_fd)
-        if Path(path) == seed_path and flags & os.O_ACCMODE == os.O_RDONLY:
+        # The seed is opened relative to the protected key directory, which is opened first.
+        if dir_fd is not None and str(path) == seed_path.name and flags & os.O_ACCMODE == os.O_RDONLY:
             descriptor_kind[descriptor] = "seed"
             events.append("open_seed")
-        elif Path(path) == seed_path.parent and flags & getattr(os, "O_DIRECTORY", 0):
+        elif str(path) == seed_path.parent.name and dir_fd is not None and flags & getattr(os, "O_DIRECTORY", 0):
             descriptor_kind[descriptor] = "parent"
             events.append("open_parent")
         return descriptor
@@ -1329,7 +1330,10 @@ def test_identity_seed_loser_durably_accepts_the_winner(tmp_path: Path, monkeypa
     monkeypatch.setattr(operator_identity_module.os, "fchmod", recording_fchmod)
     monkeypatch.setattr(operator_identity_module.os, "fsync", recording_fsync)
     operator_identity_module.ensure_identity_key("race")
-    assert events[:5] == ["open_seed", "fchmod_seed", "fsync_seed", "open_parent", "fsync_parent"]
+    # The seed is validated, restricted and fsynced through its descriptor before anything else is written,
+    # and the key directory is fsynced after it.
+    assert events[:5] == ["open_parent", "open_seed", "fchmod_seed", "fsync_seed", "open_seed"]
+    assert "fsync_parent" in events[events.index("fsync_seed") :]
 
 
 def test_identity_seed_malformed_or_unreadable_is_never_replaced(
@@ -1346,10 +1350,10 @@ def test_identity_seed_malformed_or_unreadable_is_never_replaced(
 
     original_open = operator_identity_module.os.open
 
-    def unreadable(path: str | os.PathLike[str], flags: int, mode: int = 0o777) -> int:
-        if Path(path) == seed_path and flags & os.O_ACCMODE == os.O_RDONLY:
+    def unreadable(path: str | os.PathLike[str], flags: int, mode: int = 0o777, *, dir_fd: int | None = None) -> int:
+        if dir_fd is not None and str(path) == seed_path.name and flags & os.O_ACCMODE == os.O_RDONLY:
             raise PermissionError(path)
-        return original_open(path, flags, mode)
+        return original_open(path, flags, mode, dir_fd=dir_fd)
 
     seed_path.write_bytes(base64.b64encode(bytes(range(32))) + b"\n")
     monkeypatch.setattr(operator_identity_module.os, "open", unreadable)

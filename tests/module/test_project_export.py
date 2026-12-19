@@ -20,6 +20,15 @@ from httk.core.project import (
 from httk.core.project.cli import command
 
 
+@pytest.fixture(autouse=True)
+def _isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Export inventories the operator's identity key store, so keep it a scratch one.
+    monkeypatch.setenv("HTTK_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("HTTK_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+
+
 def _replace_members(source: Path, destination: Path, replacements: dict[str, bytes]) -> None:
     with zipfile.ZipFile(source) as original, zipfile.ZipFile(destination, "w") as changed:
         for info in original.infolist():

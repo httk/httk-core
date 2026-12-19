@@ -1,413 +1,450 @@
-"""Rotate a project's signing key in one resumable operation.
+"""Rotate a project's signing key, or revoke a compromised one, without rewriting any document.
 
-``keys/project.pub`` is a covered record of the project manifest and the
-project seal, so a new project key, the pins of ``project.json`` and the
-signatures of the project-level documents change together. The old seed is
-kept as ``keys/project.retired-<n>.seed`` so release records can still be
-signed for job seals the old key made: name it as a ``seal.keys`` file ref.
+``keys/project.pub`` keeps the project's *original* public key forever, so
+every legacy document that covered it stays valid and no document is ever
+rebuilt. A new project key is only a new seed, ``keys/project~<fpr16>.seed``
+(which the released manifest exclusion ``keys/*.seed`` already covers), and a
+new pin:
 
-Before anything changes, ``project.json`` must pin the project key (pinning
-is an explicit act, so a rekey never adopts a key itself), the manifest and
-the seal, when present, must verify ``valid_trusted`` against the current
-project key, the seed must derive the pinned key, the new key's algorithm
-must be accepted by the project's signature policy, the seal must carry a
-project-role signature by the project key, and the keys that re-sign the
-seal in step 7 must resolve.
-The commit is then ordered so an interruption never loses a key, and a rerun
-of :func:`rekey_project` detects and finishes it:
+1. preflight: the project seal and the project manifest, when present, verify
+   ``valid_trusted`` at signature level, and the project's signature policy
+   accepts the new key's algorithm;
+2. the new seed is created exclusively and fsynced;
+3. the old pin is *claimed*: the rotation marker
+   ``keys/project~<fpr16 of the old key>.rotated.seed``, naming the new key
+   and the old key's new status, is created exclusively and fsynced. Of two
+   rekeys from the same pin — a routine rotation racing a revocation, say —
+   exactly one claims it; the other refuses with "project key changed
+   concurrently; rerun" and changes nothing but leaving its seed an orphan;
+4. one atomic ``project.json`` write pins the new key and records the old one
+   in ``key_history`` as ``former`` — or, with *revoke*, as ``revoked``,
+   dropping it from ``trusted_keys`` too — and the marker is removed;
+5. ``httk project upgrade`` adds the new key's signature layer to every
+   document the project continues (:func:`~httk.core.project.upgrade.upgrade_project`).
 
-1. ``project.json`` records the rekey — the old and the new key and whether
-   the old one is revoked — and trusts the new key, before anything depends
-   on that record;
-2. the fresh seed is written exclusively to ``keys/project.rekey.seed``;
-3. the old seed is copied exclusively to ``keys/project.retired-<n>.seed`` and
-   read back, as an independent regular file, before the next step;
-4. the fresh seed is moved onto ``keys/project.seed``;
-5. the fresh ``keys/project.pub`` is written;
-6. ``public_key`` pins the fresh key and the old key moves into
-   ``trusted_keys`` (or, with *revoke*, is dropped from it);
-7. the project-level documents are re-signed;
-8. the record of step 1 is removed.
+The marker is no lock: nothing waits on it, and a run that finds it never
+blocks but refuses. A crash before step 3 leaves an orphan seed, which is
+harmless and which ``httk project show`` lists. A crash between steps 3 and 4
+leaves a *dangling* marker for the current pin, which ``httk project show``
+and ``httk project repair`` report, and which makes every ordinary rekey
+refuse: a marker cannot tell an interrupted rekey from one still running.
+Completing it is an explicit act, ``httk project rekey --complete``
+(``rekey_project(complete=True)``), to be run only while no other rekey of
+the project is running: it repeats the policy check and the preflight and
+writes the pin the marker records. The other remedy is to delete the marker
+and the seed it names and rerun the rekey; a marker that names a key of the
+project's own lineage (its pin, a ``former`` or a ``revoked`` key) is deleted
+alone, since that seed must be kept. A crash after step 4 is completed
+by rerunning ``httk project upgrade``. The marker ends in ``.seed`` so that
+the exclusions of released manifests and version 1 seals, and every export,
+already leave it out. A crash between the pin write and the marker's removal
+leaves a *stale* marker for a key already in ``key_history``: harmless, and
+removed by the next rekey or ``httk project repair``.
 
-A rerun before step 4 repeats every check of the first run against the old
-key and replaces a missing or torn staged seed with a fresh one; a rerun after
-it requires the retired copy of the old key. A staged seed is removed only
-when it is torn — empty, or a cut-short copy of what step 2 writes — and any
-other staged seed that is not the recorded new key (unsafe, unreadable, of
-an unsupported algorithm or format, or another key) is refused by name. Once
-the metadata, the pin and the protected seed have checked out, every run
-removes the temporary files an interrupted atomic write left in
-``httk_project``, as a manifest written before they were excluded by default
-would otherwise no longer verify: by their exact names only, through
-no-follow directory descriptors, never what the manifest records, and
-refusing by name a candidate that cannot be told apart from a file of the
-user's. After step 7 the rewritten seal must carry a project-role signature
-by the new key.
+A revoked key is neither a trust anchor nor continuity: the upgrade layers
+only documents that another trusted signature of a continuing signer vouches
+for, and lists those trusted only through the revoked key as having lost
+trust, to be reviewed and re-created. No later upgrade can restore them. A
+key that is already ``former`` — rotated away routinely, or by a rekey that
+won the race against a ``--revoke`` — is revoked by
+:func:`revoke_project_key` (``httk project revoke-key``).
+
+Every writer of ``project.json`` rereads it and rechecks the pin immediately
+before its one atomic write, but there are no locks: two writers racing
+through that last window may lose one update (accepted, like a concurrent
+``append_layer``); ``httk project show`` shows the outcome.
 """
 
-import base64
+import contextlib
 import os
-from collections.abc import Collection, Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 
-from .._json import write_json_atomic
-from ..crypto import _SECRET_LENGTH, ED25519, PrivateKey, SignatureAlgorithmUnavailable, generate_private_key
-from ..identity import (
-    _create_identity_seed,
-    _fsync_parent,
-    _public_file_text,
-    _write_key_file_atomic,
+from .._json import json_bytes, write_json_atomic
+from ..crypto import (
+    PrivateKey,
+    PublicKey,
+    SignatureAlgorithmUnavailable,
+    generate_private_key,
+    signature_algorithm_available,
 )
-from ..register.members import project_member_handler
+from ..format_messages import missing_backend_message
 from .anchor import (
+    KEY_FORMER,
+    KEY_HISTORY_MEMBER,
+    KEY_REVOKED,
     PROJECT_DIRECTORY,
     PROJECT_FILE,
+    _parse_rotation_marker,
+    _rotation_marker_name,
     accepted_signature_algorithms,
     canonical_public_key,
+    key_fingerprint,
     pinned_project_key,
+    project_key_history,
+    project_seed_name,
     read_project,
     require_project,
 )
-from .manifests import (
-    _RETIRED_SEED,
-    VALID_TRUSTED,
-    VALID_UNKNOWN_KEY,
-    _parse_project_seed,
-    _project_seed,
-    _read_manifest,
-    _read_project_key_file,
-    _remove_transaction_temporaries,
-    _rewrite_manifest,
-    verify_manifest,
-)
-from .members import ProjectMemberSealFile, project_members
-from .sealing import (
-    ROLE_IDENTITY,
-    ROLE_PROJECT,
-    SealError,
-    _continuity_refs,
-    _rewrite_project_seal,
-    _too_old,
-    is_project_sealed,
-    project_seal_path,
-    read_seal,
-    resolve_signing_keys,
-    verify_project,
-)
+from .manifests import _LOST_PIN_REMEDY, _parse_project_seed, _read_project_key_file
+from .upgrade import BLOCKED, UpgradeReport, _project_plan, upgrade_context, upgrade_project
 
-__all__ = ["REKEY_MEMBER", "REKEY_TEMPORARY_SEED", "RETIRED_SEED_PATTERN", "project_rekey_in_progress", "rekey_project"]
-
-#: The ``project.json`` member that records an unfinished rekey.
-REKEY_MEMBER = "rekey_in_progress"
-#: Where, under ``httk_project/keys``, a rekey stages the fresh seed.
-REKEY_TEMPORARY_SEED = "project.rekey.seed"
-#: The names, under ``httk_project/keys``, of the seeds a rekey retired.
-RETIRED_SEED_PATTERN = "project.retired-*.seed"
-
-#: The base64 data characters; padding (``=``) only ever follows them at the end.
-_BASE64_ALPHABET = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-_BASE64_DATA = frozenset(_BASE64_ALPHABET)
+__all__ = ["rekey_project", "revoke_project_key"]
 
 
-def project_rekey_in_progress(root: str | os.PathLike[str]) -> bool:
-    """Return whether a project key rotation was started and not finished.
+def _preflight(project: Path) -> None:
+    """Refuse a rekey while the project seal or the project manifest is blocked: not ``valid_trusted``, say."""
 
-    :param root: The project root.
-    :return: Whether ``project.json`` records a rekey or a staged fresh seed exists.
-    """
-
-    project = Path(root).expanduser().resolve()
-    metadata = read_project(project)
-    return REKEY_MEMBER in metadata or os.path.lexists(project / PROJECT_DIRECTORY / "keys" / REKEY_TEMPORARY_SEED)
-
-
-def _write_metadata(project: Path, metadata: Mapping[str, object]) -> None:
-    write_json_atomic(project / PROJECT_DIRECTORY / PROJECT_FILE, dict(metadata), durable=True)
-
-
-def _trusted_list(metadata: Mapping[str, object]) -> list[str]:
-    raw = metadata.get("trusted_keys", [])
-    if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
-        raise ValueError("trusted_keys must be an array of strings")
-    return [canonical_public_key(item) for item in raw]
-
-
-def _rekey_state(metadata: Mapping[str, object]) -> dict[str, object] | None:
-    """Return the validated record of an unfinished rekey, or ``None`` when there is none."""
-
-    state = metadata.get(REKEY_MEMBER)
-    if state is None:
-        return None
-    malformed = ValueError(f"project member {REKEY_MEMBER!r} is malformed; repair project.json before a rekey")
-    if (
-        not isinstance(state, dict)
-        or set(state) != {"old_key", "new_key", "revoke"}
-        or not isinstance(state["old_key"], str)
-        or not isinstance(state["new_key"], str)
-        or not isinstance(state["revoke"], bool)
-        or state["old_key"] == state["new_key"]
-    ):
-        raise malformed
-    try:
-        if canonical_public_key(state["old_key"]) != state["old_key"] or (
-            canonical_public_key(state["new_key"]) != state["new_key"]
-        ):
-            raise malformed
-    except ValueError as exc:
-        raise malformed from exc
-    return dict(state)
-
-
-def _record(project: Path, *, old_key: str, new_key: str, revoke: bool, stale: str | None = None) -> None:
-    """Step 1: trust the new key and record the rekey, durably, before anything depends on the record."""
-
-    metadata = read_project(project)
-    trusted = [key for key in _trusted_list(metadata) if key != stale]
-    if new_key not in trusted:
-        trusted.append(new_key)
-    metadata["trusted_keys"] = trusted
-    metadata[REKEY_MEMBER] = {"old_key": old_key, "new_key": new_key, "revoke": revoke}
-    _write_metadata(project, metadata)
-
-
-def _remove_rekey_temporaries(project: Path) -> None:
-    """Remove the temporaries an interrupted rekey or upgrade left, sparing what the project manifest records.
-
-    Run only once the metadata, the pin and the protected seed have checked
-    out, so only a project established as this one is ever cleaned. Without a
-    manifest nothing is removed: no verdict depends on these names then. A
-    manifest that cannot be read leaves every candidate ambiguous
-    (:func:`~httk.core.project.manifests._remove_transaction_temporaries`).
-    """
-
-    manifest = project / PROJECT_DIRECTORY / "manifest.jsonl.bz2"
-    if not manifest.is_file():
-        # Without a manifest no temporary can change a verdict (seals use the default
-        # exclusions, which cover these names), and nothing establishes that a file
-        # with such a name is ours: leave everything in place.
-        return
-    recorded: frozenset[str] | None
-    try:
-        recorded = _read_manifest(manifest).recorded_paths
-    except ValueError:
-        recorded = None
-    _remove_transaction_temporaries(project, recorded)
-
-
-def _verify_before_rekey(project: Path, current: str) -> None:
-    """Refuse unless the manifest and the seal, when present, are trusted under the current key."""
-
-    if (project / PROJECT_DIRECTORY / "manifest.jsonl.bz2").is_file():
-        verification = verify_manifest(project)
-        if verification.verdict != VALID_TRUSTED or verification.public_key != current:
+    context = upgrade_context(project)
+    for item, _apply in _project_plan(project, context, members=False):
+        if item.status == BLOCKED:
             raise ValueError(
-                f"the project manifest does not verify as signed by the current project key "
-                f"({verification.verdict}: {verification.reason}); re-create or repair it before a rekey"
-            )
-    if is_project_sealed(project):
-        report = verify_project(project, trusted_keys=[current], deep=False)
-        entry = report.entries[0]
-        if entry["verdict"] == VALID_UNKNOWN_KEY:
-            raise ValueError(
-                "the project seal is not signed by the current project key (it was sealed without the `project` "
-                "key), so a rekey cannot re-sign it: unseal the project with `httk project unseal` before the "
-                "rekey and seal it again afterwards"
-            )
-        if entry["verdict"] != VALID_TRUSTED:
-            raise ValueError(
-                f"the project seal does not verify as signed by the current project key "
-                f"({entry['verdict']}: {entry['reason']}); reseal or unseal the project before a rekey"
+                f"the {item.kind} {item.path} cannot take the new key's layer ({item.reason}); "
+                "re-create or repair it before a rekey"
             )
 
 
-def _check_resignable(project: Path, algorithm: str, project_keys: Collection[str]) -> None:
-    """Refuse, before the seed moves, a rekey whose documents step 7 could not re-sign.
+_CONCURRENT = "project key changed concurrently; rerun"
 
-    ``keys/project.pub`` is a covered record, so a rekey whose new key cannot
-    re-sign the manifest and the seal would leave both invalid: the new key's
-    algorithm must be accepted by the project's signature policy, every member
-    of a sealed project needs a handler recent enough to write version 2
-    project seals, the seal must carry a project-role signature by one of
-    *project_keys* (a continuing project signer), and the keys that continue
-    the seal's signers must resolve.
-    """
 
-    accepted = accepted_signature_algorithms(read_project(project))
-    if accepted is not None and algorithm not in accepted:
+def _open_keys(project: Path) -> int:
+    """Open ``httk_project/keys`` of *project* through no-follow descriptors; the caller closes it."""
+
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    if not nofollow or not {os.open, os.unlink} <= os.supports_dir_fd:
         raise ValueError(
-            f"this project's accepted_signature_algorithms ({', '.join(accepted)}) does not accept {algorithm}; "
-            "widen it with `httk project set-signature-policy` first"
+            f"cannot write below {project / PROJECT_DIRECTORY / 'keys'}: this platform cannot do it without "
+            "following symlinks"
         )
-    if not is_project_sealed(project):
-        return
-    for member in project_members(project):
-        try:
-            handler = project_member_handler(member.kind)
-        except LookupError as exc:
-            raise ValueError(f"project member {member.path!r} has no registered handler: {exc}") from exc
-        if not isinstance(handler, ProjectMemberSealFile):
-            raise ValueError(_too_old(handler, "write v2 project seals"))
+    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | nofollow
+    directory = os.open(project, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
     try:
-        refs = _continuity_refs(read_seal(project_seal_path(project)), project_keys)
-        if ROLE_PROJECT not in refs:
-            raise ValueError(
-                "the project seal carries no project-role signature by the project key, so a rekey cannot re-sign "
-                "it as the project: unseal the project with `httk project unseal` before the rekey and seal it "
-                "again afterwards"
-            )
-        if ROLE_IDENTITY in refs:
-            resolved = resolve_signing_keys([ROLE_IDENTITY], project_root=project)
-            if resolved.missing_roles:
-                raise SealError("the identity key that signed the project seal cannot sign here")
-    except SealError as exc:
-        raise ValueError(f"the project seal could not be re-signed after a rekey: {exc}") from exc
+        for part in (PROJECT_DIRECTORY, "keys"):
+            inner = os.open(part, directory_flags, dir_fd=directory)
+            os.close(directory)
+            directory = inner
+    except BaseException:
+        os.close(directory)
+        raise
+    return directory
 
 
-def _resign_project_documents(project: Path, *, old_key: str, new_key: PrivateKey) -> list[str]:
-    """Step 7: re-sign the project manifest and the project seal.
+def _create_key_file(project: Path, name: str, encoded: bytes) -> None:
+    """Create ``httk_project/keys/<name>`` exclusively, 0600 and fsynced, through no-follow descriptors.
 
-    Each document is rebuilt from its own verified content, as an upgrade is:
-    it must verify as signed by the old (or, on a rerun, the new) project key,
-    and ``keys/project.pub`` is the only record that may differ. The manifest
-    is rewritten as version 3 and the seal as version 2, signed by the new
-    project key and, for the seal, by the operator's identity when a local
-    identity signed the old seal; the rewritten seal must carry the new
-    project key's project-role signature.
+    Neither ``httk_project`` nor ``keys`` may be a symlink, so a tree can never
+    make a rekey write elsewhere.
+
+    :param project: The project root.
+    :param name: The file name below ``httk_project/keys``.
+    :param encoded: The file's bytes.
+    :raises FileExistsError: If the file exists already.
+    :raises OSError: If it cannot be created.
     """
 
-    manifest = project / PROJECT_DIRECTORY / "manifest.jsonl.bz2"
-    sealed = is_project_sealed(project)
-    if not manifest.is_file() and not sealed:
-        return []
-    signers = (old_key, new_key.public_key.text)
-    _check_resignable(project, new_key.algorithm, signers)
-    tolerated = (f"{PROJECT_DIRECTORY}/keys/project.pub",)
-    notes: list[str] = []
-    if manifest.is_file():
-        _rewrite_manifest(project, manifest, trusted=signers, accepted=None, project_keys=signers, tolerated=tolerated)
-        notes.append("re-signed the project manifest")
-    if sealed:
-        try:
-            _rewrite_project_seal(project, trusted=signers, accepted=None, project_keys=signers, tolerated=tolerated)
-        except SealError as exc:
-            raise ValueError(f"cannot re-sign the project seal: {exc}") from exc
-        resigned = read_seal(project_seal_path(project))
-        if not any(
-            item.get("role") == ROLE_PROJECT and item.get("key") == new_key.public_key.text
-            for item in resigned.signatures
-        ):
-            raise ValueError("the re-signed project seal carries no project-role signature by the new project key")
-        notes.append("re-signed the project seal")
-    return notes
-
-
-def _torn_stage(data: bytes) -> bool:
-    """Whether *data* is a cut-short copy of what :func:`_stage_seed` writes: ``PrivateKey.text`` and a newline.
-
-    That text is bare base64 for Ed25519 and ``<algorithm>:<base64>``
-    otherwise, of the algorithm's fixed secret length. Only an empty file or a
-    proper prefix of such a text counts: a prefix of the algorithm name and its
-    colon, then base64 data characters (the last one before the padding with its
-    unused bits zero), then the ``=`` padding only where the complete encoding
-    has it. Such a file never holds a newline, and a
-    complete text is a key, never a torn one.
-    """
-
-    if not data:
-        return True
-    for algorithm, length in _SECRET_LENGTH.items():
-        prefix = b"" if algorithm == ED25519 else algorithm.encode("ascii") + b":"
-        encoded = len(base64.b64encode(bytes(length)))
-        if len(data) >= len(prefix) + encoded or not prefix.startswith(data[: len(prefix)]):
-            continue
-        secret = data[len(prefix) :]
-        padded = encoded - (-length % 3)
-        if not (set(secret[:padded]) <= _BASE64_DATA and set(secret[padded:]) <= {ord("=")}):
-            continue
-        if length % 3 and len(secret) >= padded:
-            # The last data character of a padded encoding carries 2 (or 4) unused bits, always zero.
-            unused = 2 if length % 3 == 2 else 4
-            if _BASE64_ALPHABET.index(secret[padded - 1]) & ((1 << unused) - 1):
-                continue
-        return True
-    return False
-
-
-def _staged_seed(project: Path) -> PrivateKey | None:
-    """Return the staged fresh key, or ``None`` when it is absent or torn (:func:`_torn_stage`).
-
-    A staged seed that cannot be read safely, whose contents are not a key of
-    a supported algorithm, or whose public key cannot be derived here, is a
-    :class:`ValueError` naming the file: only a torn stage is ever removed.
-    """
-
-    location = project / PROJECT_DIRECTORY / "keys" / REKEY_TEMPORARY_SEED
-    remedy = "if no rekey is running, remove that file and rerun `httk project rekey`"
+    directory = _open_keys(project)
     try:
-        data = _read_project_key_file(project, REKEY_TEMPORARY_SEED)
+        nofollow = getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow, 0o600, dir_fd=directory)
+        try:
+            os.fchmod(descriptor, 0o600)
+            view = memoryview(encoded)
+            while view:
+                view = view[os.write(descriptor, view) :]
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def _create_project_seed(project: Path, name: str, encoded: bytes) -> None:
+    """Create the new seed ``httk_project/keys/<name>`` exclusively, 0600 and fsynced, never through a link."""
+
+    location = project / PROJECT_DIRECTORY / "keys" / name
+    try:
+        _create_key_file(project, name, encoded)
+    except FileExistsError as exc:
+        raise ValueError(f"cannot create the new project seed, {location} exists already; rerun the rekey") from exc
+    except OSError as exc:
+        raise ValueError(f"cannot safely create the new project seed {location}: {exc}") from exc
+
+
+def _remove_marker(project: Path, name: str) -> None:
+    """Remove the rotation marker *name*, if it is still there, and fsync the key directory."""
+
+    directory = _open_keys(project)
+    try:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(name, dir_fd=directory)
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def _read_marker(project: Path, name: str) -> tuple[str, str] | None:
+    """Return the new key and the old key's status a rotation marker records, or ``None`` without a marker.
+
+    :param project: The project root.
+    :param name: The marker's file name below ``httk_project/keys``.
+    :return: ``(new key text, status)``, or ``None`` when there is no marker.
+    :raises ValueError: If the marker is unsafe or malformed.
+    """
+
+    location = project / PROJECT_DIRECTORY / "keys" / name
+    try:
+        data = _read_project_key_file(project, name)
     except FileNotFoundError:
         return None
-    except ValueError as exc:
-        raise ValueError(f"the staged project seed {location} cannot be used ({exc}); {remedy}") from exc
-    if _torn_stage(data):
-        return None
     try:
-        key = _parse_project_seed(data, location)
-        # Derive the public key now, so a key this installation cannot use is refused here, by name.
-        _ = key.public_key
-    except (ValueError, SignatureAlgorithmUnavailable) as exc:
-        raise ValueError(f"the staged project seed {location} is not a usable key ({exc}); {remedy}") from exc
-    return key
+        return _parse_rotation_marker(data)
+    except ValueError as exc:
+        raise ValueError(
+            f"the rotation marker {location} is malformed ({exc}); check that no rekey is running, remove it, "
+            "and rerun the rekey"
+        ) from exc
 
 
-def _stage_seed(path: Path, key: PrivateKey) -> None:
-    """Step 2: write the fresh seed exclusively and durably to its staging name."""
+def _held_seed(project: Path, key: str) -> PrivateKey | None:
+    """Return the seed ``keys/project~<fpr16>.seed`` of *key* when the project holds it and it holds *key*."""
 
-    if not _create_identity_seed(path, key.text.encode("ascii") + b"\n"):
-        raise ValueError(f"cannot stage the fresh project seed, {path} appeared meanwhile; rerun the rekey")
-
-
-def _retired_copy(project: Path, old_key: str) -> Path | None:
-    """Return the retired seed that holds the key *old_key* as an independent regular file, or ``None``."""
-
-    keys = project / PROJECT_DIRECTORY / "keys"
-    for entry in sorted(keys.iterdir()):
-        if _RETIRED_SEED.fullmatch(entry.name) is None:
-            continue
-        try:
-            if _project_seed(project, entry.name).public_key.text == old_key:
-                return entry
-        except (ValueError, SignatureAlgorithmUnavailable):
-            continue
-    return None
+    name = project_seed_name(key)
+    try:
+        seed = _parse_project_seed(_read_project_key_file(project, name), project / PROJECT_DIRECTORY / "keys" / name)
+    except (FileNotFoundError, ValueError):
+        return None
+    if PublicKey.from_text(key).algorithm != seed.algorithm:
+        return None
+    if signature_algorithm_available(seed.algorithm) and seed.public_key.text != key:
+        return None
+    return seed
 
 
-def _retire(project: Path, old: PrivateKey) -> Path:
-    """Step 3: copy the old seed exclusively to the next retired name, reusing an interrupted copy.
+def _revoke_hint(old_key: str) -> str:
+    """Name the remedy when a key meant for revocation is, or would become, ``former``."""
 
-    Only an independent regular file that holds exactly the old key, read
-    through protected descriptors, counts as the retired copy; anything else
-    under a retired name (a symlink, a hard link, a torn copy) is skipped.
+    fingerprint = key_fingerprint(old_key)
+    return (
+        f"the key meant for revocation, {fingerprint}, is or would become `former`; once the rotation is done, "
+        f"revoke it with `httk project revoke-key {fingerprint}`"
+    )
+
+
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _pinned_metadata(metadata: dict[str, object], old_key: str, new_key: str, status: str) -> dict[str, object]:
+    """Return *metadata* with *new_key* pinned and *old_key* appended to ``key_history`` with *status*, validated.
+
+    :param metadata: The project metadata, whose pin is *old_key*; it is not changed.
+    :param old_key: The current pin.
+    :param new_key: The key to pin.
+    :param status: The old key's status, ``former`` or ``revoked``.
+    :return: The updated metadata.
+    :raises ValueError: If the resulting history is invalid: *new_key* is the current pin or already a key of
+        the project's ``key_history``.
     """
 
-    existing = _retired_copy(project, old.public_key.text)
-    if existing is not None:
-        return existing
+    entries = project_key_history(metadata)
+    if new_key == old_key or any(entry.key == new_key for entry in entries):
+        state = "current" if new_key == old_key else next(e.status for e in entries if e.key == new_key)
+        raise ValueError(
+            f"the key {key_fingerprint(new_key)} is this project's {state} key, so it never becomes its pin again"
+        )
+    updated = dict(metadata)
+    updated[KEY_HISTORY_MEMBER] = [
+        *(entry.as_mapping() for entry in entries),
+        {"key": old_key, "status": status, "until": _now()},
+    ]
+    updated["public_key"] = new_key
+    if status == KEY_REVOKED:
+        _drop_trusted(updated, old_key)
+    project_key_history(updated)
+    return updated
+
+
+def _pin(project: Path, old_key: str, new_key: str, status: str) -> None:
+    """Pin *new_key* and record *old_key* with *status*: one atomic ``project.json`` write, if the pin is still *old_key*.
+
+    A pin that is already *new_key*, with *old_key* recorded with the same
+    status, is this very transition, written by another run (an explicit
+    completion of this run's claim): success, and nothing is written. The
+    resulting ``key_history`` is validated before it is written.
+    """
+
+    metadata = read_project(project)
+    pinned = pinned_project_key(metadata)
+    entries = project_key_history(metadata)
+    if pinned == new_key and any(entry.key == old_key and entry.status == status for entry in entries):
+        return
+    if pinned != old_key:
+        raise ValueError(_CONCURRENT)
+    updated = _pinned_metadata(metadata, old_key, new_key, status)
+    write_json_atomic(project / PROJECT_DIRECTORY / PROJECT_FILE, updated, durable=True)
+
+
+def _drop_trusted(metadata: dict[str, object], key: str) -> None:
+    """Drop every ``trusted_keys`` entry that names *key*, by key text or ``sha256:`` fingerprint.
+
+    A project without the member keeps it absent.
+    """
+
+    trusted = metadata.get("trusted_keys")
+    if isinstance(trusted, list):
+        metadata["trusted_keys"] = [item for item in trusted if not (isinstance(item, str) and _same_key(item, key))]
+
+
+def _stale_markers(project: Path, metadata: dict[str, object]) -> list[str]:
+    """Return the rotation markers left for keys the project already rotated away: harmless, but to be cleaned.
+
+    A marker is named for the pin it claims; once that key is in
+    ``key_history`` its rekey wrote the pin, and only the marker's removal was
+    interrupted. A marker for the current pin is never stale.
+
+    :param project: The project root.
+    :param metadata: Its metadata.
+    :return: The names of the stale markers below ``httk_project/keys``.
+    :raises ValueError: If ``key_history`` is malformed.
+    """
+
     keys = project / PROJECT_DIRECTORY / "keys"
-    numbers = [int(match.group(1)) for entry in keys.iterdir() if (match := _RETIRED_SEED.fullmatch(entry.name))]
-    target = keys / f"project.retired-{max(numbers, default=0) + 1}.seed"
-    if not _create_identity_seed(target, old.text.encode("ascii") + b"\n"):
-        raise ValueError(f"cannot create the retired project seed: {target}")
-    if _project_seed(project, target.name) != old:
-        raise ValueError(f"the retired project seed does not hold the old key: {target}")
-    return target
+    names = (_rotation_marker_name(entry.key) for entry in project_key_history(metadata))
+    return [name for name in names if os.path.lexists(keys / name)]
 
 
-def _swap_seed(staged: Path, seed: Path) -> None:
-    """Step 4: move the staged fresh seed onto the project seed."""
+def _remove_stale_markers(project: Path, metadata: dict[str, object]) -> list[str]:
+    """Remove the stale rotation markers of :func:`_stale_markers` and return their names."""
 
-    os.replace(staged, seed)
-    _fsync_parent(seed)
+    names = _stale_markers(project, metadata)
+    for name in names:
+        _remove_marker(project, name)
+    return names
+
+
+def _requested_algorithm(algorithm: str | None) -> str | None:
+    """Return the explicit algorithm a caller asked for, or ``None`` for the default."""
+
+    return None if algorithm in (None, "default") else algorithm
+
+
+def _marker_remedy(metadata: dict[str, object], new_key: str) -> str:
+    """Return what to delete to discard a rotation marker that names *new_key*: the marker and the seed it names,
+    or only the marker when *new_key* is a key of the project's lineage (its pin, a ``former`` or a ``revoked``
+    key), whose seed must never be deleted. When the lineage cannot be read (the pin or ``key_history`` is
+    malformed), any seed may hold a key of it: only the marker is deleted, and ``httk project repair`` run.
+
+    :param metadata: The project metadata.
+    :param new_key: The key the marker names.
+    :return: The advice, as ``delete ...``.
+    """
+
+    try:
+        lineage = {pinned_project_key(metadata), *(entry.key for entry in project_key_history(metadata))}
+    except ValueError:
+        return (
+            "delete only the marker and run `httk project repair` (the project's key history cannot be read, so the "
+            f"seed {project_seed_name(new_key)} it names may hold a key of the project's lineage and must be kept)"
+        )
+    if new_key in lineage:
+        return (
+            f"delete only the marker (it names {key_fingerprint(new_key)}, a key of this project's lineage, whose "
+            "seed must be kept)"
+        )
+    return f"delete the marker and the seed {project_seed_name(new_key)} it names"
+
+
+def _pending_refusal(
+    project: Path,
+    metadata: dict[str, object],
+    old_key: str,
+    marker: str,
+    recorded: tuple[str, str],
+    *,
+    revoke: bool,
+) -> ValueError:
+    """The refusal of an ordinary rekey that finds the current pin claimed by *marker*."""
+
+    location = project / PROJECT_DIRECTORY / "keys" / marker
+    new_key, status = recorded
+    message = (
+        f"another rekey claimed the current project key ({location}) for the {PublicKey.from_text(new_key).algorithm} "
+        f"key {key_fingerprint(new_key)}: if it is still running, let it finish; if it was interrupted and no rekey "
+        "of this project is running, complete it with `httk project rekey --complete`, or "
+        f"{_marker_remedy(metadata, new_key)} and rerun the rekey"
+    )
+    if revoke and status != KEY_REVOKED:
+        message += f"; {_revoke_hint(old_key)}"
+    return ValueError(message)
+
+
+def _complete(
+    project: Path, metadata: dict[str, object], old_key: str, marker: str, *, algorithm: str | None
+) -> tuple[str, str, str]:
+    """Complete the pin write a rekey whose marker for the current pin was left behind recorded.
+
+    The pending key is validated as a fresh one is: it must be neither the
+    current pin nor a key of the project's ``key_history`` (the resulting
+    history must be valid), its seed must be here and hold it, its algorithm
+    must run here, match an explicit *algorithm*, and be accepted by the
+    project's current signature policy, and the preflight runs again.
+
+    :param project: The project root.
+    :param metadata: Its metadata, as read for this run.
+    :param old_key: The current pin, which the marker claims.
+    :param marker: The marker's file name below ``httk_project/keys``.
+    :param algorithm: The algorithm the caller asked for, ``default``, or ``None``.
+    :return: The new key, its algorithm and the old key's recorded status.
+    :raises ValueError: If there is no marker, it is malformed, it names the current pin or a key of the history,
+        its seed is missing, or the policy, the preflight or an explicit algorithm refuses the pending key.
+    :raises httk.core.crypto.SignatureAlgorithmUnavailable: If the pending key's algorithm cannot run here.
+    """
+
+    location = project / PROJECT_DIRECTORY / "keys" / marker
+    recorded = _read_marker(project, marker)
+    if recorded is None:
+        raise ValueError(
+            "no interrupted rekey claimed the current project key, so there is nothing to complete; "
+            "rotate it with `httk project rekey`"
+        )
+    new_key, status = recorded
+    try:
+        _pinned_metadata(metadata, old_key, new_key, status)
+    except ValueError as exc:
+        raise ValueError(
+            f"the rotation marker {location} cannot be completed: {exc}; check that no rekey is running, delete the "
+            "marker, and rerun the rekey"
+        ) from exc
+    algorithm_name = PublicKey.from_text(new_key).algorithm
+    requested = _requested_algorithm(algorithm)
+    if requested is not None and requested != algorithm_name:
+        raise ValueError(
+            f"the interrupted rekey ({location}) is to an {algorithm_name} key, not {requested}; complete it without "
+            f"--algorithm, or {_marker_remedy(metadata, new_key)} and rerun the rekey"
+        )
+    if not signature_algorithm_available(algorithm_name):
+        raise SignatureAlgorithmUnavailable(missing_backend_message(algorithm_name, operation="completing a rekey to"))
+    if _held_seed(project, new_key) is None:
+        raise ValueError(
+            f"a rekey from the current project key left the rotation marker {location}, but the project holds no "
+            f"seed of the key it names ({key_fingerprint(new_key)}); check that no rekey is running, remove the "
+            "marker, and rerun the rekey"
+        )
+    _check_policy(metadata, algorithm_name)
+    _preflight(project)
+    _pin(project, old_key, new_key, status)
+    _remove_marker(project, marker)
+    return new_key, algorithm_name, status
+
+
+def _check_policy(metadata: dict[str, object], algorithm: str) -> None:
+    accepted = accepted_signature_algorithms(metadata)
+    if accepted is not None and algorithm not in accepted:
+        raise ValueError(
+            f"this project's accepted_signature_algorithms ({', '.join(accepted)}) does not accept "
+            f"{algorithm}; widen it with `httk project set-signature-policy` first"
+        )
 
 
 def rekey_project(
@@ -415,149 +452,166 @@ def rekey_project(
     *,
     algorithm: str | None = None,
     revoke: bool = False,
-) -> dict[str, object]:
-    """Rotate the project's signing key, or finish an interrupted rotation.
+    complete: bool = False,
+) -> tuple[dict[str, object], UpgradeReport]:
+    """Rotate the project's signing key, then upgrade every document the project continues.
+
+    The old pin is claimed by an exclusive rotation marker before the pin
+    write, so of two concurrent rekeys from one pin exactly one wins and the
+    other refuses. A marker for the current pin — another rekey running, or
+    one interrupted — makes an ordinary rekey refuse; *complete* finishes the
+    interrupted one, after the same policy check and preflight as a fresh
+    rekey. Run it only while no other rekey of the project is running: a
+    marker is no lock, and cannot tell the two apart. A stale marker, left
+    for a key already in ``key_history`` by a rekey interrupted after its pin
+    write, is removed first.
 
     :param root: Project root, or None to discover the nearest project.
-    :param algorithm: Algorithm of the fresh key, ``default``, or ``None`` for the default.
-    :param revoke: Drop the old key from ``trusted_keys`` instead of keeping it
-        trusted, for a compromised key; an interrupted rekey keeps the revocation it recorded.
-    :return: The new and old keys, the retired seed, whether an interrupted
-        rekey was resumed, and notes about the re-signed documents.
-    :raises ValueError: If the project, its keys or its documents refuse a rekey.
-    :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm cannot run here.
+    :param algorithm: Algorithm of the new key, ``default``, or ``None`` for the default. With *complete*, an
+        explicit algorithm must be the pending key's.
+    :param revoke: Record the old key as ``revoked`` instead of ``former``, for a compromised key: it is dropped
+        from ``trusted_keys`` and is never a trust anchor nor continuity again. Never with *complete*.
+    :param complete: Complete the rekey an interrupted run left a marker for, instead of starting one; the old
+        key's status is the one the marker records.
+    :return: The rekey (the new and old keys, the new seed, the old key's status, and whether it completed an
+        interrupted one) and the upgrade's report.
+    :raises ValueError: If the project pins no key, a project-level document does not verify as trusted, the
+        project's signature policy does not accept the new key's algorithm, another rekey claimed the pin
+        ("project key changed concurrently; rerun", or a marker for the current pin without *complete*), or, with
+        *complete*, there is no marker, it is malformed, it names the current pin or a key of the history, its
+        seed is missing, or *revoke* or another algorithm is asked for.
+    :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm, or the pending key's, cannot
+        run here.
+    """
+
+    if complete and revoke:
+        raise ValueError(
+            "--complete takes the old key's status from the interrupted rekey, so it never combines with --revoke; "
+            "complete it, then revoke the key with `httk project revoke-key`"
+        )
+    project = require_project(root)
+    metadata = read_project(project)
+    old_key = pinned_project_key(metadata)
+    if old_key is None:
+        if project_key_history(metadata):
+            raise ValueError(
+                f"project.json pins no public key but records a key_history, so it cannot be rekeyed: {_LOST_PIN_REMEDY}"
+                ", then rerun `httk project rekey`"
+            )
+        raise ValueError(
+            "project.json pins no public key, and pinning is an explicit act a rekey does not take for you; "
+            "adopt keys/project.pub as its pin with `httk project repair`, then rerun `httk project rekey`"
+        )
+    _remove_stale_markers(project, metadata)
+    marker = _rotation_marker_name(old_key)
+    if complete:
+        new_key, new_algorithm, status = _complete(project, metadata, old_key, marker, algorithm=algorithm)
+    else:
+        recorded = _read_marker(project, marker)
+        if recorded is not None:
+            raise _pending_refusal(project, metadata, old_key, marker, recorded, revoke=revoke)
+        status = KEY_REVOKED if revoke else KEY_FORMER
+        concurrent = f"{_CONCURRENT}; {_revoke_hint(old_key)}" if revoke else _CONCURRENT
+        new = generate_private_key(algorithm)
+        _check_policy(metadata, new.algorithm)
+        _preflight(project)
+        new_key, new_algorithm = new.public_key.text, new.algorithm
+        _create_project_seed(project, project_seed_name(new_key), new.text.encode("ascii") + b"\n")
+        try:
+            _create_key_file(project, marker, json_bytes({"key": new_key, "status": status}) + b"\n")
+        except FileExistsError:
+            raise ValueError(f"{concurrent} (the new seed {project_seed_name(new_key)} is an orphan)") from None
+        except OSError as exc:
+            raise ValueError(f"cannot claim the project key for the rekey: {exc}") from exc
+        try:
+            _pin(project, old_key, new_key, status)
+        except ValueError as exc:
+            if str(exc) == _CONCURRENT:
+                # The pin moved on without this run: its marker names no current key, so it never completes.
+                _remove_marker(project, marker)
+                raise ValueError(concurrent) from None
+            raise
+        _remove_marker(project, marker)
+    seed = project / PROJECT_DIRECTORY / "keys" / project_seed_name(new_key)
+    rekey: dict[str, object] = {
+        "algorithm": new_algorithm,
+        "public_key": new_key,
+        "old_public_key": old_key,
+        "old_key_status": status,
+        "seed": str(seed.relative_to(project)),
+        "completed": complete,
+    }
+    return rekey, upgrade_project(project)
+
+
+def _history_target(metadata: dict[str, object], key: str) -> str:
+    """Return the canonical key text *key* (key text or full ``sha256:`` fingerprint) names in the project's lineage."""
+
+    text = key.strip()
+    pinned = pinned_project_key(metadata)
+    lineage = [*(() if pinned is None else (pinned,)), *(entry.key for entry in project_key_history(metadata))]
+    if text.startswith("sha256:"):
+        for candidate in lineage:
+            if key_fingerprint(candidate) == text:
+                return candidate
+        return text
+    return canonical_public_key(text)
+
+
+def revoke_project_key(root: str | os.PathLike[str] | None, key: str) -> tuple[dict[str, object], UpgradeReport]:
+    """Revoke a ``former`` key of the project: it becomes ``revoked`` and leaves ``trusted_keys``.
+
+    This is how a key that is already ``former`` — rotated away routinely, or
+    by a rekey that won the race against a ``--revoke`` — is revoked; the
+    current key is revoked by ``rekey_project(revoke=True)``, which rotates
+    it first. One atomic ``project.json`` write sets the entry's status to
+    ``revoked`` and its ``until`` to now, after rereading the file and
+    rechecking that the pin and the history are unchanged. Revoking a key that
+    is already revoked changes nothing. The returned report is that of
+    ``upgrade_project(check=True)``: the documents that lost their only
+    continuing trust are reported :data:`~httk.core.project.upgrade.BLOCKED`,
+    to be reviewed and re-created, as after ``rekey --revoke``.
+
+    :param root: Project root, or None to discover the nearest project.
+    :param key: The key to revoke, as key text or its full ``sha256:`` fingerprint.
+    :return: The revocation (the key, its fingerprint, and whether this call changed its status) and the report.
+    :raises ValueError: If the key is the current pin, is not in the project's ``key_history``, or is malformed,
+        or ``project.json`` changed concurrently ("project key changed concurrently; rerun").
     """
 
     project = require_project(root)
-    keys = project / PROJECT_DIRECTORY / "keys"
-    seed_path = keys / "project.seed"
-    staged_path = keys / REKEY_TEMPORARY_SEED
     metadata = read_project(project)
-    state = _rekey_state(metadata)
-    requested = None if algorithm in (None, "default") else algorithm
-    current = _project_seed(project)
-    current_key = current.public_key.text
-    pinned = pinned_project_key(metadata)
-    new: PrivateKey | None
-    if state is None:
-        if pinned is None:
-            raise ValueError(
-                "project.json pins no public key, and pinning is an explicit act a rekey does not take for you; "
-                "adopt keys/project.pub as its pin with `httk project repair` (or pin_project_key()), then rerun "
-                "`httk project rekey`"
-            )
-        if os.path.lexists(staged_path):
-            if _staged_seed(project) is not None:
-                raise ValueError(
-                    f"{staged_path} exists, but project.json records no rekey; if no rekey is running, "
-                    "remove that file and rerun `httk project rekey`"
-                )
-            # Torn by a crash while it was written, before anything recorded or trusted it.
-            staged_path.unlink(missing_ok=True)
-        old_key = current_key
-        if pinned != old_key:
-            raise ValueError("the project seed does not match the pinned public_key; repair the project first")
-        _remove_rekey_temporaries(project)
-        _verify_before_rekey(project, old_key)
-        new = generate_private_key(algorithm)
-        _check_resignable(project, new.algorithm, (old_key,))
-        _record(project, old_key=old_key, new_key=new.public_key.text, revoke=revoke)
-    else:
-        old_key, recorded_key = str(state["old_key"]), str(state["new_key"])
-        new_algorithm = recorded_key.partition(":")[0]
-        if requested is not None and requested != new_algorithm:
-            raise ValueError(
-                f"an interrupted rekey to {new_algorithm} is in progress; run `httk project rekey` without "
-                "--algorithm to finish it first"
-            )
-        if pinned not in (old_key, recorded_key):
-            raise ValueError(
-                "project.json pins neither the old nor the new key of the interrupted rekey; repair the project first"
-            )
-        revoke = revoke or bool(state["revoke"])
-        if current_key == old_key:
-            # The seed has not moved: every check of a first run repeats against the old key.
-            if pinned != old_key:
-                raise ValueError("the project seed does not match the pinned public_key; repair the project first")
-            _remove_rekey_temporaries(project)
-            _verify_before_rekey(project, old_key)
-            new = _staged_seed(project)
-            if new is not None and new.public_key.text != recorded_key:
-                raise ValueError(
-                    f"{staged_path} holds a key other than the new key of the interrupted rekey; if no rekey is "
-                    "running, remove that file and rerun `httk project rekey`"
-                )
-            if new is None:
-                # The staged seed was never written, or torn: nothing trusts its key except the record.
-                staged_path.unlink(missing_ok=True)
-                new = generate_private_key(new_algorithm)
-            _check_resignable(project, new.algorithm, (old_key,))
-            if new.public_key.text != recorded_key or revoke != state["revoke"]:
-                _record(project, old_key=old_key, new_key=new.public_key.text, revoke=revoke, stale=recorded_key)
-        elif current_key == recorded_key:
-            new = current
-            if _retired_copy(project, old_key) is None:
-                raise ValueError(
-                    f"no keys/{RETIRED_SEED_PATTERN} holds the old project key of the interrupted rekey as a "
-                    "regular file; restore the retired seed before finishing the rekey"
-                )
-            _remove_rekey_temporaries(project)
-            if os.path.lexists(staged_path):
-                if _staged_seed(project) != new:
-                    raise ValueError(f"{staged_path} does not hold the new key of the interrupted rekey; remove it")
-                staged_path.unlink()
-            _check_resignable(project, new.algorithm, (old_key, recorded_key))
-            if revoke != state["revoke"]:
-                _record(project, old_key=old_key, new_key=recorded_key, revoke=revoke)
-        else:
-            raise ValueError(
-                "keys/project.seed holds neither the old nor the new key of the interrupted rekey; "
-                "restore it before finishing the rekey"
-            )
-    new_key = new.public_key.text
-
-    # Steps 2 to 4: stage the fresh seed, retire the old one, then move the fresh one into place.
-    retired: Path | None
-    if current_key == old_key:
-        if not os.path.lexists(staged_path):
-            _stage_seed(staged_path, new)
-        retired = _retire(project, current)
-        if _staged_seed(project) != new:
-            raise ValueError(f"the staged project seed changed: {staged_path}; rerun the rekey")
-        _swap_seed(staged_path, seed_path)
-    else:
-        retired = _retired_copy(project, old_key)
-
-    # Step 5: the fresh public key.
-    _write_key_file_atomic(keys / "project.pub", _public_file_text(new.public_key), 0o644)
-
-    # Step 6: pin the fresh key; keep the old one trusted unless revoked.
-    metadata = read_project(project)
-    metadata["public_key"] = new_key
-    trusted = [key for key in _trusted_list(metadata) if key not in (new_key, old_key)]
-    if not revoke:
-        trusted.append(old_key)
-    metadata["trusted_keys"] = trusted
-    _write_metadata(project, metadata)
-
-    # Step 7: re-sign the project-level documents, then step 8: done.
-    try:
-        notes = _resign_project_documents(project, old_key=old_key, new_key=new)
-    except ValueError as exc:
+    target = _history_target(metadata, key)
+    fingerprint = key_fingerprint(target) if not target.startswith("sha256:") else target
+    if target == pinned_project_key(metadata):
         raise ValueError(
-            f"the new project key is in place, but the project documents could not be re-signed: {exc}. "
-            "Unseal the project with `httk project unseal` (and, if the manifest failed, re-create it with "
-            "`httk project manifest`), then rerun `httk project rekey` to finish"
-        ) from exc
-    metadata = read_project(project)
-    metadata.pop(REKEY_MEMBER, None)
-    _write_metadata(project, metadata)
-    return {
-        "algorithm": new.algorithm,
-        "public_key": new_key,
-        "old_public_key": old_key,
-        "retired_seed": None if retired is None else str(retired.relative_to(project)),
-        "revoked": revoke,
-        "resumed": state is not None,
-        "notes": notes,
-    }
+            f"the key {fingerprint} is the project's current key; revoke it with `httk project rekey --revoke`, "
+            "which rotates it first"
+        )
+    entries = project_key_history(metadata)
+    entry = next((item for item in entries if item.key == target), None)
+    if entry is None:
+        known = ", ".join(f"{item.status} {item.fingerprint}" for item in entries) or "none"
+        raise ValueError(f"the key {fingerprint} is not an earlier key of this project (its key_history: {known})")
+    changed = entry.status != KEY_REVOKED
+    if changed:
+        updated = dict(metadata)
+        updated[KEY_HISTORY_MEMBER] = [
+            {"key": item.key, "status": KEY_REVOKED, "until": _now()} if item.key == target else item.as_mapping()
+            for item in entries
+        ]
+        _drop_trusted(updated, target)
+        if read_project(project) != metadata:
+            raise ValueError(_CONCURRENT)
+        write_json_atomic(project / PROJECT_DIRECTORY / PROJECT_FILE, updated, durable=True)
+    revocation: dict[str, object] = {"public_key": target, "fingerprint": fingerprint, "changed": changed}
+    return revocation, upgrade_project(project, check=True)
+
+
+def _same_key(text: str, key: str) -> bool:
+    if text.startswith("sha256:"):
+        return text == key_fingerprint(key)
+    try:
+        return canonical_public_key(text) == key
+    except ValueError:
+        return False

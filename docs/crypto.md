@@ -38,7 +38,9 @@ signature without the backend; a signature that does not verify is simply
 Key text is `<algorithm>:<base64>`. `PublicKey.from_text` is strict (canonical
 base64, no whitespace); bare base64 means Ed25519. A seed file holds
 `PrivateKey.text`: bare base64 for an Ed25519 seed, as before, and
-`mldsa87-ed448-shake256:<base64>` for the 89-byte composite secret. The `repr`
+`mldsa87-ed448-shake256:<base64>` for the 89-byte composite secret (an operator
+identity keeps its keys as an immutable key ring of such files, see
+{doc}`identity`). The `repr`
 of a `PrivateKey` redacts the secret. Fingerprints are `sha256:` of the raw
 Ed25519 key, unchanged, and `sha256:` of `algorithm || 0x00 || raw` for every
 other algorithm. The composite's Ed448 half must be a canonical encoding of a
@@ -73,11 +75,33 @@ reordered, and record 64-byte SHAKE256 digests next to the SHA-256 content
 addresses. Every domain tag ends in its only NUL byte, so no tag is a prefix of
 another. A signature whose algorithm this installation cannot check makes the
 verdict `unverifiable` (exit code 4), never valid; see {doc}`sealing` for the
-verdicts, the accepted-algorithm policy and `--upgrade`. For released callers,
+verdicts, the accepted-algorithm policy and `httk project upgrade`. For released callers,
 `httk.core.project.sealing` keeps its version 1 API byte for byte:
 `build_seal_body`, `sign_seal_body`, `verify_signed_body` and
 `Seal.body_sha256` with their default arguments, where a non-Ed25519 key is
 skipped with a WARNING; version 2 is requested with `format_version=2`.
+
+### Signature layers
+
+A signed document of any format can carry `httk-layered` version 1 signature
+layers (see {ref}`signature-layers`): the header line
+`{"format":"httk-layered","version":1,"base_bytes":N}`, the exact `N` bytes of
+the original file, then one canonical JSON line per layer. Each layer body
+records
+
+- `covers`: `{"digest_algorithm": "shake256-512", "digest": hex}`, the 64-byte
+  `SHAKE256("httk-layered-v1\0" || uint64be(N) || base || every earlier layer
+  line with its newline)`, so a layer pins the base and every layer before it
+  in order;
+- `signers`: `[{role, key}]`, at least one, bound in signature order exactly
+  as a version 2 seal binds them;
+- `kind: "httk-signature-layer"` and `created_at`.
+
+Every signature of a layer signs
+`"httk-signature-layer-v1\0" || SHAKE256("httk-signature-layer-v1\0" ||
+canonical body, 64)`, with any supported algorithm. Both domain tags end in
+their only NUL byte and are prefix-free with every other tag. Trust is computed
+over the signatures that can be checked here, in the base and in every layer.
 
 ## Digests
 

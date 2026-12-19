@@ -28,7 +28,6 @@ __all__ = [
     "ProjectMember",
     "ProjectMemberHandler",
     "ProjectMemberSealFile",
-    "ProjectMemberSealUpgrade",
     "members_path",
     "project_members",
     "register_project_member",
@@ -209,37 +208,6 @@ class ProjectMemberSealFile(Protocol):
         :param member_root: This member's root directory.
         :return: The member identifier and the path of its seal file.
         :raises httk.core.project.sealing.SealError: If the member is unsealed.
-        """
-
-        ...
-
-
-@runtime_checkable
-class ProjectMemberSealUpgrade(Protocol):
-    """The optional capability of a member handler to upgrade its own seal.
-
-    ``httk project seal --upgrade`` needs it (beyond
-    :class:`ProjectMemberHandler`) for every sealed member; a handler without
-    it makes the upgrade fail with a message naming its distribution as too
-    old.
-    """
-
-    def upgrade_seal(self, member_root: Path, *, trusted_keys: Sequence[str]) -> bool:
-        """Upgrade this member's own seal to the newest seal version.
-
-        ``httk project seal --upgrade`` calls this for every sealed member
-        before it upgrades the project seal. The handler rebuilds the member's
-        seal from its own verified content: the old seal must verify
-        ``valid_trusted`` against *trusted_keys*, its claims stay unchanged, the
-        new seal is signed by the keys that continue the old signers and records
-        :func:`~httk.core.project.sealing.seal_upgrade_provenance` as its
-        ``upgraded_from``, and it is replaced atomically. A seal that already
-        has the newest version is left alone.
-
-        :param member_root: This member's root directory.
-        :param trusted_keys: The trust anchors the old seal must verify against.
-        :return: Whether the seal was rewritten.
-        :raises httk.core.project.sealing.SealError: If the member is unsealed or its seal cannot be upgraded.
         """
 
         ...

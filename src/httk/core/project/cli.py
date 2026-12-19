@@ -1,16 +1,18 @@
 """The core-owned ``httk project`` command.
 
 ``httk project`` owns the anchor: ``init`` creates one (like ``git init``),
-``show`` describes it, ``rekey`` rotates its signing key,
+``show`` describes it, ``rekey`` rotates its signing key, ``revoke-key`` revokes a former one,
 ``set-signature-policy`` restricts the trusted signature algorithms,
 ``export`` creates a signed redistribution,
 ``import-v1`` migrates a legacy project, ``check`` and ``repair`` report and
 fix project health, ``manifest``, ``seal`` and ``unseal`` sign the tree,
+``upgrade`` adds the current keys' signatures to older signed documents,
 ``verify`` checks a seal, a manifest or a redistribution, and
 ``template install|uninstall|list`` manages git-installed project templates.
 """
 
 import argparse
+import contextlib
 import json
 import shutil
 import sys
@@ -25,16 +27,22 @@ from httk.core.identity import local_public_keys
 from httk.core.register.members import known_project_member_kinds, project_member_handler
 
 from .anchor import (
+    _ROTATION_MARKER,
     PROJECT_DIRECTORY,
     PROJECT_FILE,
+    _rotation_marker_name,
     accepted_signature_algorithms,
+    discover_project,
     import_v1_project,
     initialize_project,
     key_fingerprint,
     pin_project_key,
     pinned_project_key,
+    project_key_history,
     project_public_key_path,
+    project_seed_name,
     read_project,
+    read_public_key_file,
     require_project,
     set_signature_policy,
     trusted_project_keys,
@@ -44,13 +52,20 @@ from .manifests import (
     UNVERIFIABLE,
     VALID_TRUSTED,
     VALID_UNKNOWN_KEY,
+    _project_signing_seed,
     create_manifest,
     resolve_trusted_keys,
-    upgrade_manifest,
     verify_manifest,
 )
 from .members import project_members
-from .rekey import rekey_project
+from .rekey import (
+    _marker_remedy,
+    _read_marker,
+    _remove_stale_markers,
+    _stale_markers,
+    rekey_project,
+    revoke_project_key,
+)
 from .sealing import (
     SealKeys,
     default_project_keys,
@@ -58,7 +73,6 @@ from .sealing import (
     read_seal,
     seal_project,
     unseal_project,
-    upgrade_project_seal,
     verify_project,
 )
 from .templates import (
@@ -69,6 +83,15 @@ from .templates import (
     instantiate_template,
     resolve_template,
     uninstall_templates,
+)
+from .upgrade import (
+    BLOCKED,
+    UPGRADEABLE,
+    UpgradeReport,
+    signer_continuity,
+    upgrade_hint,
+    upgrade_hint_needed,
+    upgrade_project,
 )
 
 #: Everything a handler may raise that is an operator's problem rather than a
@@ -112,7 +135,26 @@ def describe_project(root: str | Path | None = None) -> dict[str, object]:
     metadata = read_project(project)
     own = pinned_project_key(metadata)
     trusted = trusted_project_keys(metadata)
-    seed = project / PROJECT_DIRECTORY / "keys" / "project.seed"
+    history = project_key_history(metadata)
+    try:
+        _project_signing_seed(project)
+        seed_present = True
+    except (OSError, ValueError):
+        seed_present = False
+    lineage = {project_seed_name(key) for key in (own, *(entry.key for entry in history)) if key is not None}
+    keys_directory = project / PROJECT_DIRECTORY / "keys"
+    found = sorted(path.name for path in (keys_directory.glob("project~*.seed") if keys_directory.is_dir() else ()))
+    markers = [name for name in found if _ROTATION_MARKER.fullmatch(name) is not None]
+    dangling = None if own is None else _rotation_marker_name(own)
+    pending: str | None = None
+    remedy: str | None = None
+    if dangling in markers:
+        # The seed a dangling marker names is pending, not orphaned: `httk project rekey --complete` pins it.
+        with contextlib.suppress(OSError, ValueError):
+            recorded = _read_marker(project, dangling)
+            if recorded is not None:
+                pending, remedy = project_seed_name(recorded[0]), _marker_remedy(metadata, recorded[0])
+    orphans = [name for name in found if name not in lineage and name not in markers and name != pending]
     description: dict[str, object] = {
         "format": "httk-project-description",
         "format_version": 2,
@@ -127,9 +169,22 @@ def describe_project(root: str | Path | None = None) -> dict[str, object]:
         "keys": {
             "pinned": own is not None,
             "public_key": None if own is None else _key_record(own),
-            "seed_present": seed.is_file(),
+            "seed_present": seed_present,
             "trusted_keys": [_key_record(key) for key in trusted],
             "accepted_signature_algorithms": accepted_signature_algorithms(metadata),
+            "key_history": [
+                {**_key_record(entry.key), "status": entry.status, "until": entry.until} for entry in history
+            ],
+            "orphan_seeds": orphans,
+            "rotation_markers": [
+                {
+                    "name": name,
+                    "dangling": name == dangling,
+                    "pending_seed": pending if name == dangling else None,
+                    "remedy": remedy if name == dangling else None,
+                }
+                for name in markers
+            ],
         },
     }
     return description
@@ -153,6 +208,21 @@ def _render(description: dict[str, object]) -> str:
         _field("trusted_keys", len(keys.get("trusted_keys", []))),
         _field("accepted_algorithms", ", ".join(keys.get("accepted_signature_algorithms") or ()) or "all"),
     ]
+    for entry in keys.get("key_history", []):
+        lines.append(_field("key_history", f"{entry['status']} {entry['fingerprint']} until {entry['until']}"))
+    for name in keys.get("orphan_seeds", []):
+        lines.append(_field("orphan_seed", f"{name} (from an interrupted rekey; matches no project key)"))
+    for marker in keys.get("rotation_markers", []):
+        if marker["dangling"]:
+            remedy = marker.get("remedy") or "delete the marker"
+            why = (
+                f"{marker['name']} (a rekey claimed the current key for {marker['pending_seed'] or 'a missing seed'}; "
+                f"if no rekey is running, complete it with `httk project rekey --complete`, or {remedy} and rerun "
+                "`httk project rekey`)"
+            )
+        else:
+            why = f"{marker['name']} (left by a completed rekey; harmless, and may be deleted)"
+        lines.append(_field("rotation_marker", why))
     return "\n".join(lines)
 
 
@@ -292,29 +362,101 @@ def _handle_show(arguments: argparse.Namespace, context: CLIContext) -> int:
 
 
 def _handle_rekey(arguments: argparse.Namespace, context: CLIContext) -> int:
-    """Rotate the nearest project's signing key, or finish an interrupted rotation."""
+    """Rotate the nearest project's signing key, then upgrade every document the project continues."""
 
     root = require_project(arguments.project or context.cwd)
-    report = rekey_project(root, algorithm=arguments.algorithm, revoke=arguments.revoke)
-    if report["resumed"]:
-        print("finished an interrupted project rekey")
-    new_key = str(report["public_key"])
-    print(f"project key: {report['algorithm']} {key_fingerprint(new_key)}")
-    old_key = str(report["old_public_key"])
-    state = "revoked" if report["revoked"] else "still trusted"
-    print(f"old key: {PublicKey.from_text(old_key).algorithm} {key_fingerprint(old_key)} ({state})")
-    if report["retired_seed"]:
-        print(f"old seed kept as {report['retired_seed']} (name it as a seal.keys file ref to sign with it)")
-    notes = report["notes"]
-    assert isinstance(notes, list)
-    for note in notes:
-        print(f"note: {note}")
-    print(
-        "to stop trusting signatures by older algorithms once everything is upgraded "
-        f"(`{context.program} project seal --upgrade`, `{context.program} project manifest --upgrade`): "
-        f"{context.program} project set-signature-policy {report['algorithm']}"
+    rekey, report = rekey_project(
+        root, algorithm=arguments.algorithm, revoke=arguments.revoke, complete=arguments.complete
     )
+    new_key = str(rekey["public_key"])
+    if rekey["completed"]:
+        # Printed only once the completion's checks passed and its pin is written.
+        print(f"completed the interrupted rekey to {key_fingerprint(new_key)} ({rekey['algorithm']})")
+    print(f"project key: {rekey['algorithm']} {key_fingerprint(new_key)} (seed {rekey['seed']})")
+    old_key = str(rekey["old_public_key"])
+    print(f"old key: {PublicKey.from_text(old_key).algorithm} {key_fingerprint(old_key)} ({rekey['old_key_status']})")
+    _print_upgrade(report, context)
+    if any(item.status == BLOCKED for item in report.items):
+        print(
+            f"some documents were not upgraded; after fixing them, run `{context.program} project upgrade`",
+            file=sys.stderr,
+        )
+        return 1
+    if accepted_signature_algorithms(read_project(root)) is None:
+        print(
+            "to stop trusting signatures by older algorithms once everything is upgraded: "
+            f"{context.program} project set-signature-policy {rekey['algorithm']}"
+        )
     return 0
+
+
+def _handle_revoke_key(arguments: argparse.Namespace, context: CLIContext) -> int:
+    """Revoke a former key of the nearest project, then report what lost its only continuing trust."""
+
+    root = require_project(arguments.project or context.cwd)
+    key = arguments.key
+    if not key.startswith("sha256:") and Path(key).suffix == ".pub" and Path(key).is_file():
+        key = read_public_key_file(Path(key))
+    revocation, report = revoke_project_key(root, key)
+    state = "revoked" if revocation["changed"] else "was already revoked"
+    print(f"project key {revocation['fingerprint']}: {state}")
+    _print_upgrade(report, context)
+    if any(item.status == BLOCKED for item in report.items):
+        print(
+            "documents trusted only through the revoked key lost trust: review and re-create them "
+            f"(`{context.program} project unseal`/`seal`, a new `{context.program} project manifest`)",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+def _print_upgrade(report: UpgradeReport, context: CLIContext) -> None:
+    """Print one line per document of an upgrade report: its status, kind, path and reason."""
+
+    for item in report.items:
+        subject = f" {item.subject}" if item.subject else ""
+        print(f"{item.status}\t{item.kind}{subject}\t{item.path}\t{item.reason}")
+
+
+_MIXED_INSTALL_NOTE = (
+    "note: these documents carry signature layers, which httk releases before layers cannot read: upgrade every "
+    "installation that reads them first"
+)
+
+
+def _handle_upgrade(arguments: argparse.Namespace, context: CLIContext) -> int:
+    """Plan, or apply, the signature layers that bring the project's signed documents up to date."""
+
+    report = upgrade_project(
+        Path(arguments.path).expanduser() if arguments.path else context.cwd,
+        trusted_keys=arguments.trusted_key,
+        check=arguments.check,
+    )
+    if arguments.json:
+        print(
+            json.dumps(
+                {
+                    "root": str(report.root),
+                    "standalone": report.standalone,
+                    "check": report.check,
+                    "items": [item.as_mapping() for item in report.items],
+                    "layered": report.layered,
+                },
+                indent=2,
+                sort_keys=True,
+            )
+        )
+    else:
+        _print_upgrade(report, context)
+        counts = {status: sum(item.status == status for item in report.items) for status in (UPGRADEABLE, BLOCKED)}
+        if arguments.check:
+            print(f"{counts[UPGRADEABLE]} upgradeable, {counts[BLOCKED]} blocked")
+        elif not report.items:
+            print("no signed documents")
+        if report.layered:
+            print(_MIXED_INSTALL_NOTE)
+    return report.exit_code
 
 
 def _handle_set_signature_policy(arguments: argparse.Namespace, context: CLIContext) -> int:
@@ -480,11 +622,29 @@ def _add_algorithm_option(parser: argparse.ArgumentParser, what: str) -> None:
 def _build_rekey(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("project", metavar="PROJECT", nargs="?", help="the project to rekey (default: the nearest one)")
     _add_algorithm_option(parser, "the new project key")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--revoke",
         action="store_true",
         help="stop trusting the old key instead of keeping it trusted (for a compromised key)",
     )
+    mode.add_argument(
+        "--complete",
+        action="store_true",
+        help=(
+            "complete the rekey an interrupted run claimed the current key for (only while no other rekey of the "
+            "project is running); the old key gets the status that run recorded"
+        ),
+    )
+
+
+def _build_revoke_key(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "key",
+        metavar="KEY",
+        help="the former project key to revoke: its key text, its full sha256: fingerprint, or a .pub file",
+    )
+    parser.add_argument("--project", metavar="PROJECT", help="the project (default: the nearest one)")
 
 
 def _build_set_signature_policy(parser: argparse.ArgumentParser) -> None:
@@ -566,11 +726,73 @@ def _finding(check: str, status: str, message: str, **extra: object) -> dict[str
     }
 
 
+def _check_rotation_marker(project: Path, metadata: dict[str, object]) -> dict[str, object]:
+    """Report a dangling rotation marker: an interrupted rekey that claimed the current key but never pinned its own."""
+
+    own = pinned_project_key(metadata)
+    name = None if own is None else _rotation_marker_name(own)
+    location = project / PROJECT_DIRECTORY / "keys" / (name or "")
+    if name is None or not location.is_file():
+        return _finding("rotation_marker", "ok", "no interrupted rekey claimed the current project key")
+    try:
+        recorded = _read_marker(project, name)
+    except (OSError, ValueError):
+        recorded = None  # a malformed marker names no seed: only the marker is to be deleted
+    remedy = "delete the marker" if recorded is None else _marker_remedy(metadata, recorded[0])
+    return _finding(
+        "rotation_marker",
+        "warning",
+        f"a rekey claimed the current project key ({location}) and has not pinned its new key; if no rekey of "
+        f"this project is running, complete it with `httk project rekey --complete`, or {remedy} and rerun "
+        "`httk project rekey`",
+        details={"marker": str(location.relative_to(project))},
+    )
+
+
+def _check_stale_rotation_markers(project: Path, metadata: dict[str, object], apply: bool) -> dict[str, object]:
+    """Report, and when applying remove, the rotation markers left for keys already in ``key_history``.
+
+    A rekey interrupted after its pin write leaves its marker behind: it is
+    harmless (it claims no current key), and removing it is always safe.
+    """
+
+    try:
+        stale = _stale_markers(project, metadata)
+    except ValueError as exc:
+        return _finding("stale_rotation_markers", "error", f"cannot check the rotation markers: {exc}")
+    if not stale:
+        return _finding("stale_rotation_markers", "ok", "no rotation marker is left for a rotated-away key")
+    finding = _finding(
+        "stale_rotation_markers",
+        "warning",
+        f"{len(stale)} rotation marker(s) are left for keys already in key_history by a rekey interrupted after its "
+        "pin write; they are harmless",
+        repairable=True,
+        details={"markers": [f"{PROJECT_DIRECTORY}/keys/{name}" for name in stale]},
+    )
+    if apply:
+        _remove_stale_markers(project, metadata)
+        finding.update(status="ok", repaired=True, action=f"removed {', '.join(stale)}")
+    return finding
+
+
 def _check_key_pin(project: Path, metadata: dict[str, object], apply: bool) -> dict[str, object]:
-    """Without a pin, manifest verification has no anchor but the manifest itself."""
+    """Without a pin, manifest verification has no anchor but the manifest itself.
+
+    ``keys/project.pub`` is the project's original key, so it is adopted as
+    the pin only while ``key_history`` is empty: a rekeyed project that lost
+    its pin is not repaired by guessing.
+    """
 
     if pinned_project_key(metadata) is not None:
         return _finding("key_pin", "ok", "project.json pins the project's public key")
+    if metadata.get("key_history"):
+        return _finding(
+            "key_pin",
+            "error",
+            "project.json pins no public key but records a key_history: restore project.json's public_key to the "
+            "current pin by hand (a rekeyed project's keys/project.pub may be a retired key, so it is not adopted)",
+        )
     repairable = project_public_key_path(project).is_file()
     finding = _finding(
         "key_pin",
@@ -611,7 +833,9 @@ def project_repair(
 ) -> dict[str, object]:
     """Repair a project's anchor and every member, or report only under dry run.
 
-    Core owns the anchor checks — the key pin and the manifest — and each member
+    Core owns the anchor checks — the key pin, the rotation markers (a stale
+    one, left for a key already in ``key_history``, is removed) and the
+    manifest — and each member
     handler contributes its own findings, concatenated after them. Repairs are
     applied by default; ``apply=False`` is a dry run that mutates nothing. A kind
     whose handler defines ``scan_project`` owns adoption through that scan, which
@@ -630,6 +854,8 @@ def project_repair(
     metadata = read_project(project)
     findings: list[dict[str, object]] = [
         _check_key_pin(project, metadata, apply),
+        _check_rotation_marker(project, metadata),
+        _check_stale_rotation_markers(project, metadata, apply),
         _check_manifest(project),
     ]
     for member in project_members(project):
@@ -702,29 +928,38 @@ def _handle_repair(arguments: argparse.Namespace, context: CLIContext) -> int:
     return 1 if failed else 0
 
 
-def _policy_hint(context: CLIContext, root: Path) -> None:
-    """Print how to stop trusting older signature algorithms, unless a policy is already set."""
-
-    if accepted_signature_algorithms(read_project(root)) is None:
-        print(
-            "to stop trusting signatures by older algorithms once everything is upgraded: "
-            f"{context.program} project set-signature-policy ALGORITHM..."
-        )
-
-
 def _handle_manifest(arguments: argparse.Namespace, context: CLIContext) -> int:
-    """Write, or upgrade, the signed manifest of the nearest project."""
+    """Write the signed manifest of the nearest project."""
 
-    if not arguments.upgrade:
-        if arguments.trusted_key:
-            raise ValueError("--trusted-key applies only to --upgrade")
-        print(create_manifest(arguments.project or context.cwd, output=arguments.manifest))
-        return 0
-    root = require_project(arguments.project or context.cwd)
-    upgraded = upgrade_manifest(root, manifest=arguments.manifest, trusted_keys=arguments.trusted_key)
-    print("upgraded the project manifest to version 3" if upgraded else "the project manifest is already version 3")
-    _policy_hint(context, root)
+    print(create_manifest(arguments.project or context.cwd, output=arguments.manifest))
     return 0
+
+
+def _print_upgrade_hint(
+    project: Path | None, documents: Sequence[tuple[str, object, object]], context: CLIContext
+) -> None:
+    """Print the upgrade hint once on stderr when a verified document can take current signatures.
+
+    It is computed from the verification results the command already has —
+    each document's verdict, verified signers and their algorithms — compared
+    once against the local key rings, the project's pin and its
+    accepted-algorithm policy; a ring that cannot be read only suppresses the
+    hint.
+    """
+
+    def strings(values: object) -> list[str]:
+        return [str(value) for value in values] if isinstance(values, list | tuple) else []
+
+    try:
+        continuity = signer_continuity(project)
+        needed = upgrade_hint_needed(
+            ((verdict, strings(signers), strings(algorithms)) for verdict, signers, algorithms in documents),
+            continuity,
+        )
+    except (OSError, ValueError):
+        return
+    if needed:
+        print(upgrade_hint(context.program), file=sys.stderr)
 
 
 def _signer_lines(signers: Sequence[object], algorithms: Sequence[object]) -> list[str]:
@@ -745,6 +980,16 @@ def _handle_manifest_verify(arguments: argparse.Namespace, context: CLIContext) 
     print(f"{verification.verdict}: {verification.reason}")
     for line in _signer_lines(verification.signers, verification.signer_algorithms):
         print(line)
+    if verification.layered is not None:
+        print(f"base: {verification.layered.base.verdict}")
+        for index, layer in enumerate(verification.layered.layers, 1):
+            print(f"layer {index}: {layer.verdict}")
+    target = Path(arguments.targets[0]) if arguments.targets else context.cwd
+    _print_upgrade_hint(
+        discover_project(target),
+        [(verification.verdict, verification.signers, verification.signer_algorithms)],
+        context,
+    )
     return verification.exit_code
 
 
@@ -752,15 +997,6 @@ def _handle_seal(arguments: argparse.Namespace, context: CLIContext) -> int:
     """Seal a project: its loose files and every member's seal digest."""
 
     root = require_project(arguments.project or context.cwd)
-    if arguments.upgrade:
-        if arguments.keys:
-            raise ValueError("--keys does not apply to --upgrade, which keeps the old seal's signers")
-        for note in upgrade_project_seal(root, trusted_keys=arguments.trusted_key):
-            print(f"{root}\t{note}")
-        _policy_hint(context, root)
-        return 0
-    if arguments.trusted_key:
-        raise ValueError("--trusted-key applies only to --upgrade")
     refs = [ref.strip() for ref in arguments.keys.split(",") if ref.strip()] if arguments.keys else None
     resolved: SealKeys | None = default_project_keys(root, refs) if refs is not None else None
     seal_project(root, keys=resolved)
@@ -803,6 +1039,9 @@ def _handle_verify_seal(arguments: argparse.Namespace, context: CLIContext) -> i
     trusted = _default_trusted_keys(root, list(arguments.trusted_key))
     report = verify_project(root, trusted_keys=trusted, deep=not arguments.shallow)
     verdicts = [str(entry["verdict"]) for entry in report.entries]
+    documents = [
+        (str(entry["verdict"]), entry.get("signers"), entry.get("signer_algorithms")) for entry in report.entries
+    ]
     if not report.ok and (not verdicts or any(verdict not in (*_VALID, UNVERIFIABLE) for verdict in verdicts)):
         exit_code, final = 1, "FAILED"
     elif UNVERIFIABLE in verdicts:
@@ -818,6 +1057,7 @@ def _handle_verify_seal(arguments: argparse.Namespace, context: CLIContext) -> i
             "trusted": bool(report.entries) and all(verdict == VALID_TRUSTED for verdict in verdicts),
         }
         print(json.dumps(document, indent=2, sort_keys=True))
+        _print_upgrade_hint(root, documents, context)
         return exit_code
     for entry in report.entries:
         print(f"{entry['level']}\t{entry['subject']}\t{entry['verdict']}\t{entry['reason'] or '-'}")
@@ -825,11 +1065,18 @@ def _handle_verify_seal(arguments: argparse.Namespace, context: CLIContext) -> i
         assert isinstance(signers, list) and isinstance(algorithms, list)
         for line in _signer_lines(signers, algorithms):
             print(f"  {line}")
+        base, layers = entry.get("base"), entry.get("layers")
+        if isinstance(base, dict) and isinstance(layers, list):
+            print(f"  base: {base['verdict']}")
+            for index, layer in enumerate(layers, 1):
+                assert isinstance(layer, dict)
+                print(f"  layer {index}: {layer['verdict']}")
         discrepancies = entry["discrepancies"]
         assert isinstance(discrepancies, list)
         for discrepancy in discrepancies:
             print(f"  {discrepancy['kind']}\t{discrepancy['path']}")
     print(final)
+    _print_upgrade_hint(root, documents, context)
     return exit_code
 
 
@@ -857,11 +1104,15 @@ def _build_repair(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", help="print the report as one JSON document")
 
 
-def _add_upgrade_options(parser: argparse.ArgumentParser, what: str) -> None:
+def _build_upgrade(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "--upgrade",
-        action="store_true",
-        help=f"rebuild a trusted older {what} in the newest format from its own verified content and re-sign it",
+        "path",
+        metavar="PATH",
+        nargs="?",
+        help="the project, or a standalone project member such as a workspace (default: the nearest one)",
+    )
+    parser.add_argument(
+        "--check", action="store_true", help="report what is upgradeable or blocked; change nothing (exit 5 if any)"
     )
     parser.add_argument(
         "--trusted-key",
@@ -869,17 +1120,17 @@ def _add_upgrade_options(parser: argparse.ArgumentParser, what: str) -> None:
         default=[],
         metavar="KEY",
         help=(
-            f"with --upgrade: also trust this key when checking the old {what} (repeatable): an ALGORITHM:BASE64 "
-            "public key, a sha256: fingerprint, or the path of a *.pub file; the project's pinned keys are always "
-            "trusted"
+            "also trust this key when checking documents (repeatable): an ALGORITHM:BASE64 public key, a sha256: "
+            "fingerprint, or the path of a *.pub file. It makes documents trusted; it never makes a key sign a "
+            "layer"
         ),
     )
+    parser.add_argument("--json", action="store_true", help="print the report as one JSON document")
 
 
 def _build_manifest(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("project", metavar="PROJECT", nargs="?", help="the project (default: the nearest one)")
     parser.add_argument("--manifest", metavar="PATH", help="write the manifest here rather than in the project")
-    _add_upgrade_options(parser, "manifest")
 
 
 def _build_seal(parser: argparse.ArgumentParser) -> None:
@@ -889,7 +1140,6 @@ def _build_seal(parser: argparse.ArgumentParser) -> None:
         metavar="REFS",
         help="comma-separated seal-key refs to sign with (default: the project's seal_keys member)",
     )
-    _add_upgrade_options(parser, "project seal (after every member seal)")
 
 
 def _build_unseal(parser: argparse.ArgumentParser) -> None:
@@ -1025,6 +1275,13 @@ def build_parser(program: str) -> argparse.ArgumentParser:
     )
     _add_leaf(
         subparsers,
+        "revoke-key",
+        summary="revoke a former project key, which then never counts as trusted nor continuing",
+        handler=_handle_revoke_key,
+        build=_build_revoke_key,
+    )
+    _add_leaf(
+        subparsers,
         "set-signature-policy",
         summary="accept only these signature algorithms for trusted signers",
         handler=_handle_set_signature_policy,
@@ -1064,6 +1321,13 @@ def build_parser(program: str) -> argparse.ArgumentParser:
         summary="write the signed project manifest",
         handler=_handle_manifest,
         build=_build_manifest,
+    )
+    _add_leaf(
+        subparsers,
+        "upgrade",
+        summary="add the current keys' signatures to older signed documents, as signature layers",
+        handler=_handle_upgrade,
+        build=_build_upgrade,
     )
     _add_leaf(
         subparsers,

@@ -21,8 +21,10 @@ import base64
 import configparser
 import json
 import os
+import re
 import uuid
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 # Imported from the submodule rather than the ``httk.core`` package so this
@@ -38,7 +40,7 @@ from httk.core.crypto import (
 )
 from httk.core.format_messages import unsupported_signature_algorithm_message
 
-from .._json import write_json_atomic
+from .._json import json_bytes, write_json_atomic
 
 #: The control directory that marks a project root, like ``.git`` marks a
 #: repository. Every command discovers a project by finding this directory at or
@@ -50,6 +52,15 @@ PROJECT_FILE = "project.json"
 PUBLIC_KEY_PREFIX = "ed25519:"
 #: The ``project.json`` member listing the signature algorithms whose signers count as trusted.
 SIGNATURE_POLICY_MEMBER = "accepted_signature_algorithms"
+#: The ``project.json`` member recording the project's earlier keys, written only by ``httk project rekey``.
+KEY_HISTORY_MEMBER = "key_history"
+#: A :data:`KEY_HISTORY_MEMBER` status: an earlier project key, still part of the project's continuity.
+KEY_FORMER = "former"
+#: A :data:`KEY_HISTORY_MEMBER` status: a compromised project key, never a trust anchor nor continuity.
+KEY_REVOKED = "revoked"
+
+_HISTORY_ENTRY_MEMBERS = frozenset({"key", "status", "until"})
+_TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z")
 
 
 class LegacyProjectError(ValueError):
@@ -335,23 +346,141 @@ def pinned_project_key(metadata: Mapping[str, object]) -> str | None:
     return canonical_public_key(value) if isinstance(value, str) and value else None
 
 
+@dataclass(frozen=True)
+class KeyHistoryEntry:
+    """One earlier key of a project, as ``key_history`` records it.
+
+    :param key: The canonical public key text.
+    :param status: :data:`~httk.core.project.anchor.KEY_FORMER` (still part of the project's continuity) or
+        :data:`~httk.core.project.anchor.KEY_REVOKED`.
+    :param until: When the key stopped being the project's key, as ``YYYY-MM-DDTHH:MM:SSZ``.
+    """
+
+    key: str
+    status: str
+    until: str
+
+    @property
+    def fingerprint(self) -> str:
+        """The key's ``sha256:`` fingerprint."""
+
+        return key_fingerprint(self.key)
+
+    def as_mapping(self) -> dict[str, object]:
+        """Return the entry as ``project.json`` records it.
+
+        :return: The ``key``, ``status`` and ``until`` members.
+        """
+
+        return {"key": self.key, "status": self.status, "until": self.until}
+
+
+def project_key_history(metadata: Mapping[str, object]) -> tuple[KeyHistoryEntry, ...]:
+    """Return the project's earlier keys, oldest first, as ``key_history`` records them.
+
+    Every entry is ``{key, status, until}`` with a canonical key, a status of
+    ``former`` or ``revoked`` and a UTC timestamp; no key appears twice, and
+    none is the pinned key.
+
+    :param metadata: Project metadata carrying the optional member.
+    :return: The validated entries; empty when the member is absent.
+    :raises ValueError: If the member is malformed.
+    """
+
+    raw = metadata.get(KEY_HISTORY_MEMBER, [])
+    malformed = f"project member {KEY_HISTORY_MEMBER!r} is malformed"
+    if not isinstance(raw, list):
+        raise ValueError(f"{malformed}: it must be an array")
+    pinned = pinned_project_key(metadata)
+    entries: list[KeyHistoryEntry] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, dict) or set(item) != _HISTORY_ENTRY_MEMBERS:
+            raise ValueError(f"{malformed}: every entry is exactly {{key, status, until}}")
+        key, status, until = item["key"], item["status"], item["until"]
+        if not isinstance(key, str) or status not in (KEY_FORMER, KEY_REVOKED):
+            raise ValueError(f"{malformed}: an entry has no key text or an unknown status")
+        if not isinstance(until, str) or _TIMESTAMP.fullmatch(until) is None:
+            raise ValueError(f"{malformed}: an entry's until is not a UTC timestamp")
+        canonical = canonical_public_key(key)
+        if canonical != key or canonical in seen or canonical == pinned:
+            raise ValueError(f"{malformed}: a key is not canonical, repeated, or the pinned key")
+        seen.add(canonical)
+        entries.append(KeyHistoryEntry(canonical, str(status), until))
+    return tuple(entries)
+
+
+def project_continuity_keys(metadata: Mapping[str, object]) -> tuple[str, ...]:
+    """Return the keys that sign as this project: the pinned key, then the ``former`` history keys.
+
+    Only these establish that the project signed a document. ``trusted_keys``,
+    an explicit anchor and the possession of a seed never do, and a
+    ``revoked`` key never does.
+
+    :param metadata: Project metadata.
+    :return: The canonical continuity keys, the pinned key first.
+    :raises ValueError: If the pinned key or ``key_history`` is malformed.
+    """
+
+    own = pinned_project_key(metadata)
+    keys = [] if own is None else [own]
+    keys.extend(entry.key for entry in project_key_history(metadata) if entry.status == KEY_FORMER)
+    return tuple(keys)
+
+
+def revoked_project_keys(metadata: Mapping[str, object]) -> tuple[str, ...]:
+    """Return the project's revoked keys, which are never trust anchors nor continuity.
+
+    :param metadata: Project metadata.
+    :return: The canonical revoked keys.
+    :raises ValueError: If ``key_history`` is malformed.
+    """
+
+    return tuple(entry.key for entry in project_key_history(metadata) if entry.status == KEY_REVOKED)
+
+
+def without_revoked_keys(metadata: Mapping[str, object], anchors: Iterable[str]) -> tuple[str, ...]:
+    """Drop every trust anchor that names a revoked project key, by key text or ``sha256:`` fingerprint.
+
+    :param metadata: Project metadata whose revoked keys are dropped.
+    :param anchors: Trust anchors as key texts or ``sha256:`` fingerprints.
+    :return: The remaining anchors, in order.
+    :raises ValueError: If ``key_history`` is malformed.
+    """
+
+    revoked = revoked_project_keys(metadata)
+    if not revoked:
+        return tuple(anchors)
+    refused = {*revoked, *(key_fingerprint(key) for key in revoked)}
+    kept: list[str] = []
+    for anchor in anchors:
+        text = str(anchor).strip()
+        try:
+            named = text if text.startswith("sha256:") else canonical_public_key(text)
+        except ValueError:
+            named = text
+        if named not in refused:
+            kept.append(anchor)
+    return tuple(kept)
+
+
 def trusted_project_keys(metadata: Mapping[str, object]) -> tuple[str, ...]:
-    """Return every key *metadata* pins: the project's own and any adopted one.
+    """Return every key *metadata* trusts: the project's own, its former ones, and any adopted one.
 
     The pinned key of ``project.json`` is the trust anchor a manifest is checked
-    against. ``trusted_keys`` carries the additional anchors an operator has
+    against, and the ``former`` keys of ``key_history`` stay anchors after a
+    rekey. ``trusted_keys`` carries the additional anchors an operator has
     adopted deliberately — most often the legacy identities an imported *httk*
-    v1 project signed its old manifests with.
+    v1 project signed its old manifests with. A ``revoked`` key is never an
+    anchor, even when ``trusted_keys`` lists it.
 
     :param metadata: Project metadata whose trust anchors are read.
     :return: Unique canonical project and adopted trust anchors.
-    :raises ValueError: If trusted_keys is not a string array or contains an invalid key.
+    :raises ValueError: If trusted_keys is not a string array or contains an invalid key, or key_history is
+        malformed.
     """
 
-    keys: list[str] = []
-    own = pinned_project_key(metadata)
-    if own is not None:
-        keys.append(own)
+    keys: list[str] = list(project_continuity_keys(metadata))
     extra = metadata.get("trusted_keys", [])
     if not isinstance(extra, list) or not all(isinstance(item, str) for item in extra):
         raise ValueError("trusted_keys must be an array of strings")
@@ -359,7 +488,7 @@ def trusted_project_keys(metadata: Mapping[str, object]) -> tuple[str, ...]:
         canonical = canonical_public_key(str(item))
         if canonical not in keys:
             keys.append(canonical)
-    return tuple(keys)
+    return without_revoked_keys(metadata, keys)
 
 
 def pin_project_key(root: str | os.PathLike[str] | None = None) -> dict[str, object]:
@@ -369,14 +498,22 @@ def pin_project_key(root: str | os.PathLike[str] | None = None) -> dict[str, obj
     ``project.json`` and never the key a manifest carries in its own header, so
     adopting the key that is in the tree right now is exactly the decision an
     operator has to make consciously for an older project that has no pin.
+    ``keys/project.pub`` keeps the project's original key forever, so a project
+    that has been rekeyed (whose ``key_history`` is not empty) is never pinned
+    to it.
 
     :param root: Project root, or None to discover the nearest project.
     :return: Updated project metadata.
-    :raises ValueError: If no project exists or its public key is invalid.
+    :raises ValueError: If no project exists, its public key is invalid, or the project has a key history.
     """
 
     project = require_project(root)
     metadata = read_project(project)
+    if project_key_history(metadata):
+        raise ValueError(
+            "this project has been rekeyed (project.json records a key_history), so keys/project.pub holds its "
+            "original key, not its current one; restore the public_key pin in project.json instead"
+        )
     metadata["public_key"] = read_public_key_file(project_public_key_path(project))
     write_json_atomic(project / PROJECT_DIRECTORY / PROJECT_FILE, metadata)
     return metadata
@@ -388,12 +525,14 @@ def trust_project_key(root: str | os.PathLike[str] | None, key: str) -> dict[str
     :param root: Project root, or None to discover the nearest project.
     :param key: Public key to add to the project's trusted anchors.
     :return: Updated project metadata.
-    :raises ValueError: If no project exists, the key is invalid, or trusted_keys is invalid.
+    :raises ValueError: If no project exists, the key is invalid or revoked, or trusted_keys is invalid.
     """
 
     project = require_project(root)
     metadata = read_project(project)
     canonical = canonical_public_key(key)
+    if canonical in revoked_project_keys(metadata):
+        raise ValueError(f"the key {key_fingerprint(canonical)} is revoked in this project and is never trusted")
     existing = metadata.get("trusted_keys", [])
     if not isinstance(existing, list):
         raise ValueError("trusted_keys must be an array of strings")
@@ -403,6 +542,61 @@ def trust_project_key(root: str | os.PathLike[str] | None, key: str) -> dict[str
     metadata["trusted_keys"] = keys
     write_json_atomic(project / PROJECT_DIRECTORY / PROJECT_FILE, metadata)
     return metadata
+
+
+def project_seed_name(public_key: str) -> str:
+    """Return the name, below ``httk_project/keys``, of the seed a ``project rekey`` writes for a key.
+
+    It is ``project~<fpr16>.seed``, where ``<fpr16>`` is the first 16 hex
+    digits of the key's ``sha256:`` fingerprint. The original key keeps its
+    released name, ``project.seed``.
+
+    :param public_key: The key's public key text.
+    :return: The seed file name.
+    :raises ValueError: If the key text is invalid.
+    """
+
+    return f"project~{key_fingerprint(public_key).removeprefix('sha256:')[:16]}.seed"
+
+
+#: The name of a rotation marker below ``httk_project/keys``: ``project~<fpr16 of the old key>.rotated.seed``.
+_ROTATION_MARKER = re.compile(r"project~(?P<fpr16>[0-9a-f]{16})\.rotated\.seed\Z")
+
+
+def _rotation_marker_name(old_key: str) -> str:
+    """Return the name of the marker by which a rekey claims the pinned key *old_key*.
+
+    It ends in ``.seed`` on purpose: the released manifest exclusion and
+    the frozen version 1 seal exclusion ``httk_project/keys/*.seed`` already
+    cover it, and an export never carries it, so a marker left by an
+    interrupted rekey never makes a document of the project fail.
+    """
+
+    return f"project~{key_fingerprint(old_key).removeprefix('sha256:')[:16]}.rotated.seed"
+
+
+def _parse_rotation_marker(data: bytes) -> tuple[str, str]:
+    """Return the new key and the old key's status the bytes of a rotation marker record.
+
+    A marker is exactly the canonical JSON object ``{"key": <canonical public
+    key text>, "status": "former" | "revoked"}`` and a newline; nothing else
+    is a marker, whatever its name.
+
+    :param data: The marker file's bytes.
+    :return: ``(new key text, status)``.
+    :raises ValueError: If the bytes are not exactly such a marker.
+    """
+
+    try:
+        value = json.loads(data.decode("utf-8"))
+    except (UnicodeError, ValueError) as exc:
+        raise ValueError(f"not a canonical {{key, status}} object: {exc}") from None
+    if not isinstance(value, dict) or set(value) != {"key", "status"} or json_bytes(value) + b"\n" != data:
+        raise ValueError("not a canonical {key, status} object")
+    key, status = value["key"], value["status"]
+    if not isinstance(key, str) or PublicKey.from_text(key).text != key or status not in (KEY_FORMER, KEY_REVOKED):
+        raise ValueError("malformed key or status")
+    return key, str(status)
 
 
 def accepted_signature_algorithms(metadata: Mapping[str, object]) -> tuple[str, ...] | None:

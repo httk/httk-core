@@ -9,6 +9,7 @@ from httk.core.identity import (
     ensure_identity_key,
     identity_key_paths,
     identity_public_key,
+    identity_ring,
     identity_seed,
     import_v1_identity,
     initialize_identity,
@@ -32,7 +33,7 @@ def _isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_add_identity_creates_key_with_permissions_and_default() -> None:
-    values = add_identity("alice", "Alice", "alice@example.test")
+    values = add_identity("alice", "Alice", "alice@example.test", algorithm="ed25519")
     assert values["default_identity"] == "alice"
     assert identity_key_paths("alice")[0].stat().st_mode & 0o777 == 0o600
     assert identity_key_paths("alice")[1].exists()
@@ -89,8 +90,8 @@ def test_initialize_identity_derives_short_and_creates_named_default(email: str,
     created, identity = initialize_identity("User", email)
     assert created
     assert identity.short == expected
-    assert identity.seed_path == identity_key_paths(expected)[0]
-    assert identity_key_paths(expected)[0].exists()
+    assert identity.seed_path is not None and identity.seed_path.exists()
+    assert identity.seed_path == resolve_operator_identity(expected).seed_path
     values = read_identity_config()
     assert "name" not in values and "email" not in values
     assert values["default_identity"] == expected
@@ -217,6 +218,7 @@ def test_seed_decode_error_on_malformed_seed() -> None:
     seed_path, _ = identity_key_paths("alice")
     seed_path.parent.mkdir(parents=True)
     seed_path.write_text("not base64 !!!\n", encoding="ascii")
+    seed_path.chmod(0o600)
     with pytest.raises(ValueError, match="standard 32-byte Ed25519 seed"):
         identity_seed(seed_path)
 
@@ -239,16 +241,19 @@ def test_add_rejects_unforwardable_labels(name: str, email: str) -> None:
     assert not identity_key_paths("bad")[0].exists()
 
 
-def test_set_default_and_remove_keep_key_files() -> None:
+def test_set_default_and_remove_retire_key_files() -> None:
     add_identity("alice", "Alice", "alice@example.test")
-    add_identity("ci_bot", "CI", "ci@example.test", make_default=True)
+    add_identity("ci_bot", "CI", "ci@example.test", make_default=True, algorithm="ed25519")
     assert set_default_identity("alice")["default_identity"] == "alice"
     with pytest.raises(ValueError, match="unknown identity"):
         set_default_identity("nope")
 
     seed_path = identity_key_paths("ci_bot")[0]
+    fingerprint = identity_ring("ci_bot")[0].fingerprint.removeprefix("sha256:")[:16]
     values = remove_identity("ci_bot")
-    assert seed_path.exists()
+    # The key files leave every ring, renamed, and are kept.
+    assert not seed_path.exists()
+    assert seed_path.with_name(f"removed-ci_bot-{fingerprint}.seed").is_file()
     assert set(values["identities"]) == {"alice"}  # type: ignore[arg-type]
     assert read_identity_config()["default_identity"] == "alice"
 
@@ -257,7 +262,7 @@ def test_named_signing_round_trip_and_public_key() -> None:
     add_identity("alice", "Alice", "alice@example.test")
     default_signed = sign_document({"format": "test"})
     # A composite .pub file holds the key text; an Ed25519 one the bare base64.
-    recorded = identity_key_paths("alice")[1].read_text(encoding="ascii").strip()
+    recorded = identity_ring("alice")[0].public_path.read_text(encoding="ascii").strip()
     expected = recorded if ":" in recorded else "ed25519:" + recorded
     assert default_signed["operator_key"] == expected
     assert identity_public_key(resolve_operator_identity("alice").seed_path) == expected
@@ -268,8 +273,8 @@ def test_named_signing_round_trip_and_public_key() -> None:
 
 
 def test_local_public_keys_lists_configured_identity_keys() -> None:
-    add_identity("alice", "Alice", "alice@example.test")
-    add_identity("bob", "Bob", "bob@example.test")
+    add_identity("alice", "Alice", "alice@example.test", algorithm="ed25519")
+    add_identity("bob", "Bob", "bob@example.test", algorithm="ed25519")
     _, bob_public = identity_key_paths("bob")
     expected = [
         identity_public_key(identity_key_paths("alice")[0]),
@@ -280,8 +285,8 @@ def test_local_public_keys_lists_configured_identity_keys() -> None:
 
 
 def test_local_public_keys_uses_seed_when_public_file_is_tampered() -> None:
-    add_identity("alice", "Alice", "alice@example.test")
-    add_identity("bob", "Bob", "bob@example.test")
+    add_identity("alice", "Alice", "alice@example.test", algorithm="ed25519")
+    add_identity("bob", "Bob", "bob@example.test", algorithm="ed25519")
     _, alice_public = identity_key_paths("alice")
     expected = local_public_keys()
     alice_public.write_bytes(identity_key_paths("bob")[1].read_bytes())
@@ -289,13 +294,13 @@ def test_local_public_keys_uses_seed_when_public_file_is_tampered() -> None:
 
 
 def test_local_public_keys_skips_an_identity_with_no_seed() -> None:
-    add_identity("alice", "Alice", "alice@example.test")
+    add_identity("alice", "Alice", "alice@example.test", algorithm="ed25519")
     identity_key_paths("alice")[0].unlink()
     assert local_public_keys() == []
 
 
 def test_local_public_keys_refuses_a_symlinked_seed(tmp_path: Path) -> None:
-    add_identity("alice", "Alice", "alice@example.test")
+    add_identity("alice", "Alice", "alice@example.test", algorithm="ed25519")
     seed_path, _ = identity_key_paths("alice")
     target = tmp_path / "seed"
     target.write_bytes(seed_path.read_bytes())
@@ -328,7 +333,7 @@ def test_import_v1_identity_is_idempotent(tmp_path: Path) -> None:
 
 
 def test_import_v1_identity_does_not_record_legacy_label_when_configured(tmp_path: Path) -> None:
-    add_identity("existing", "Existing", "existing@example.test")
+    add_identity("existing", "Existing", "existing@example.test", algorithm="ed25519")
     legacy = tmp_path / "legacy"
     (legacy / "keys").mkdir(parents=True)
     (legacy / "config").write_text("[main]\nname = Ignored\nemail = ignored@example.test\n", encoding="utf-8")

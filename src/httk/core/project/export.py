@@ -7,6 +7,10 @@ with the domain inside the digest as in every other signed httk format.
 Version 2 exports (Ed25519 signatures over the manifest JSON) are still
 verified.
 
+The export is signed by the project's current key, the seed that matches the
+pinned ``public_key``; ``keys/project.pub`` holds the project's original key,
+which is the first ``key_history`` key of a rekeyed project, else the pin.
+
 Path and suffix exclusions are the primary private-key protection.  The
 content guard checks the exact bytes that go into the archive — each file is
 read once, and that one read is checked, hashed and archived — and catches
@@ -17,6 +21,7 @@ outside its scope.
 
 import base64
 import binascii
+import contextlib
 import hashlib
 import json
 import os
@@ -25,7 +30,6 @@ import tempfile
 import zipfile
 import zlib
 from collections.abc import Iterable, Mapping
-from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 
 from httk.core.crypto import (
@@ -38,22 +42,25 @@ from httk.core.crypto import (
 )
 from httk.core.digests import shake256_hex, tree_digest
 from httk.core.format_messages import require_document_version, unsupported_signature_algorithm_message
+from httk.core.identity import _identity_store_private_files, keys_home
 
 from ._signatures import UNVERIFIABLE
 from .anchor import (
+    _ROTATION_MARKER,
     PROJECT_DIRECTORY,
+    _parse_rotation_marker,
     canonical_public_key,
     format_public_key,
     key_fingerprint,
     parse_public_key,
     pinned_project_key,
+    project_key_history,
     project_public_key_path,
     read_project,
     read_public_key_file,
     require_project,
 )
-from .manifests import _parse_project_seed, _read_project_key_file
-from .rekey import REKEY_TEMPORARY_SEED, project_rekey_in_progress
+from .manifests import _check_signer_designations, _project_signing_seed, _read_project_key_file, _refuse_lost_pin
 
 __all__ = ["PROJECT_PRIVATE_KEY_RELATIVE_PATH", "export_project", "verify_export"]
 
@@ -62,6 +69,8 @@ PROJECT_PRIVATE_KEY_RELATIVE_PATH = f"{PROJECT_DIRECTORY}/keys/project.seed"
 
 _PRIVATE_KEY_SUFFIXES = (".key", ".priv", ".seed")
 _KEYS_DIRECTORY = f"{PROJECT_DIRECTORY}/keys"
+#: The most bytes a private key file is read for; no key file is anywhere near it.
+_PRIVATE_FILE_LIMIT = 65536
 _VCS_DIRECTORIES = frozenset({".bzr", ".git", ".hg", ".jj", ".svn"})
 _FORMAT = "httk-export"
 #: Every export version this httk verifies; it writes only the newest.
@@ -104,21 +113,18 @@ def _v1_private_key(relative: str) -> bool:
     return len(parts) == 3 and parts[:2] == ("ht.project", "keys") and parts[2].endswith(".priv")
 
 
-def _rekey_seed(relative: str) -> bool:
-    """Whether *relative* is a seed a project rekey retired or staged."""
+def _project_seed_file(relative: str) -> bool:
+    """Whether *relative* is a seed of the project's keys: ``httk_project/keys/*.seed``, every one of them."""
 
     path = PurePosixPath(relative)
-    return str(path.parent) == _KEYS_DIRECTORY and (
-        path.name == REKEY_TEMPORARY_SEED or fnmatchcase(path.name, "project.retired-*.seed")
-    )
+    return str(path.parent) == _KEYS_DIRECTORY and path.name.endswith(".seed")
 
 
 def _excluded(relative: str, output: str | None) -> bool:
     parts = PurePosixPath(relative).parts
     return (
         bool(parts and parts[0].casefold() in _VCS_DIRECTORIES)
-        or relative == PROJECT_PRIVATE_KEY_RELATIVE_PATH
-        or _rekey_seed(relative)
+        or _project_seed_file(relative)
         or _v1_private_key(relative)
         or relative == output
     )
@@ -134,81 +140,86 @@ def _decoded_base64(data: bytes) -> bytes | None:
         return None
 
 
-def _private_material(data: bytes) -> frozenset[bytes]:
-    decoded = _decoded_base64(data)
-    return frozenset((data, decoded) if decoded is not None else (data,))
+#: The raw size of a composite ``mldsa87-ed448-shake256`` secret: ``mldsa_seed (32) || sk_ed448 (57)``.
+_COMPOSITE_SECRET_BYTES = 89
+#: The size of the ML-DSA-87 seed component of a composite secret.
+_MLDSA_SEED_BYTES = 32
 
 
-def _key_material(key: PrivateKey, seed_file: bytes) -> set[bytes]:
-    """Every known spelling of one private key: its file, its tagged text, its raw secret and components."""
+def _secret_candidates(data: bytes) -> set[bytes]:
+    """Every secret the bytes of one file may spell, decoded: the one comparison of the content guard.
 
-    material = set(_private_material(seed_file))
-    material.update(_private_material(key.text.encode("ascii")))
-    material.add(key.secret)
-    if key.algorithm != ED25519:
-        # The composite secret is mldsa_seed (32) || sk_ed448 (57); each half alone is private too.
-        for component in (key.secret[:32], key.secret[32:]):
-            material.update(_private_material(base64.b64encode(component)))
-    return material
+    That is the bytes themselves, stripped and with every whitespace removed;
+    their base64 decoding; the secret of the private-key text they hold
+    (bare base64 or tagged ``<algorithm>:<base64>``); the base64 decoding of
+    the part after the last ``:`` of tagged text, whatever its tag; and the
+    two components of every candidate of a composite secret's size. Known
+    private files register these candidates in the inventory, and every
+    exported file is refused when one of its candidates is in the inventory,
+    so a secret is recognized in any of these representations whichever
+    representation the inventory learnt it from.
+    """
+
+    compact = b"".join(data.split())
+    found = {data, data.strip(), compact}
+    decoded = _decoded_base64(compact)
+    if decoded is not None:
+        found.add(decoded)
+    try:
+        text = compact.decode("ascii")
+    except UnicodeError:
+        text = ""
+    if text:
+        with contextlib.suppress(ValueError):
+            found.add(PrivateKey.from_text(text).secret)
+        _tag, colon, tail = text.rpartition(":")
+        if colon:
+            tail_decoded = _decoded_base64(tail.encode("ascii"))
+            if tail_decoded is not None:
+                found.add(tail_decoded)
+    # The composite secret is mldsa_seed (32) || sk_ed448 (57); each half alone is private too.
+    composites = [raw for raw in found if len(raw) == _COMPOSITE_SECRET_BYTES]
+    for raw in composites:
+        found.update((raw[:_MLDSA_SEED_BYTES], raw[_MLDSA_SEED_BYTES:]))
+    found.discard(b"")
+    return found
 
 
 class _PrivateMaterial:
-    """The known private material of a project: byte spellings, and the raw secrets of its keys."""
+    """The inventory of a project's known private material: the decoded secret candidates of every private file."""
 
     def __init__(self) -> None:
-        self.spellings: set[bytes] = set()
         self.secrets: set[bytes] = set()
 
     def add_key(self, key: PrivateKey, seed_file: bytes) -> None:
-        self.spellings.update(_key_material(key, seed_file))
-        self.secrets.add(key.secret)
+        """Add one parsed key: its seed file's candidates, its raw secret and, for a composite, its components."""
+
+        self.add_file(seed_file)
+        self.secrets.update(_secret_candidates(key.secret))
+        self.secrets.update(_secret_candidates(key.text.encode("ascii")))
 
     def add_file(self, data: bytes) -> None:
-        """Add the material of one private-key file's bytes, whether or not they parse as a key."""
+        """Add the candidates of one private file's bytes, whether or not they parse as a key.
 
-        self.spellings.update(_private_material(data))
-        try:
-            compact = "".join(data.decode("ascii").split())
-        except UnicodeError:
-            return
-        if not compact:
-            return
-        self.spellings.update(_private_material(compact.encode("ascii")))
-        # The encoded secret of ``<algorithm>:<base64>`` text, and its decoding.
-        self.spellings.update(_private_material(compact.rpartition(":")[2].encode("ascii")))
-        try:
-            key = PrivateKey.from_text(compact)
-        except ValueError:
-            # Malformed contents: their spellings are all that is known.
-            return
-        self.add_key(key, data)
+        An empty (or whitespace-only) file holds no material and adds nothing:
+        it must never make every empty file of a tree private.
+        """
+
+        if data.strip():
+            self.secrets.update(_secret_candidates(data))
 
     def matches(self, data: bytes) -> bool:
-        """Whether *data* is a known spelling, or seed-file text of a known key with any whitespace."""
+        """Whether some secret candidate of *data* is in the inventory."""
 
-        if data in self.spellings:
-            return True
-        decoded = _decoded_base64(data)
-        if decoded is not None and decoded in self.spellings:
-            return True
-        try:
-            compact = "".join(data.decode("ascii").split())
-        except UnicodeError:
+        if not data.strip():
             return False
-        if not compact:
-            return False
-        if compact.encode("ascii") in self.spellings:
-            return True
-        try:
-            return PrivateKey.from_text(compact).secret in self.secrets
-        except ValueError:
-            return False
+        return not self.secrets.isdisjoint(_secret_candidates(data))
 
 
-def _read_regular(path: Path, *, independent: bool = False) -> bytes:
+def _read_regular(path: Path, *, independent: bool = False, limit: int | None = None) -> bytes:
     """Read one regular file once, without following a symlink or blocking on a special file.
 
-    With *independent*, a hard-linked file is refused too.
+    With *independent*, a hard-linked file is refused too; with *limit*, a file larger than *limit* bytes.
     """
 
     try:
@@ -223,14 +234,19 @@ def _read_regular(path: Path, *, independent: bool = False) -> bytes:
             raise ValueError(f"special file is forbidden in immutable export: {path}")
         if independent and status.st_nlink != 1:
             raise ValueError(f"hard-linked file is forbidden here: {path}")
-        return stream.read()
+        if limit is None:
+            return stream.read()
+        data = stream.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError(f"file is larger than any private key, {limit} bytes: {path}")
+        return data
 
 
 def _check_content(relative: str, data: bytes, material: _PrivateMaterial) -> bytes:
     """Refuse *data*, the exact bytes that will be archived, when it is private material; return it otherwise."""
 
     if material.matches(data):
-        raise ValueError(f"file content matches a project private key: {relative}")
+        raise ValueError(f"file content matches a project private key or an identity private key: {relative}")
     return data
 
 
@@ -262,7 +278,7 @@ def _inventory(project: Path, output: Path, material: _PrivateMaterial) -> tuple
 
 
 def _read_private_file(project: Path, entry: Path) -> bytes:
-    """Read one retired or staged seed, or version 1 private key, once; refuse an unsafe one.
+    """Read one project seed, or version 1 private key, once; refuse an unsafe one.
 
     The guard depends on knowing these bytes. A seed is read through the
     protected descriptors of
@@ -274,7 +290,7 @@ def _read_private_file(project: Path, entry: Path) -> bytes:
     relative = _relative(entry, project)
     try:
         if _v1_private_key(relative):
-            return _read_regular(entry, independent=True)
+            return _read_regular(entry, independent=True, limit=_PRIVATE_FILE_LIMIT)
         return _read_project_key_file(project, entry.name)
     except FileNotFoundError:
         raise
@@ -288,36 +304,60 @@ def _read_private_file(project: Path, entry: Path) -> bytes:
 def _read_seed(project: Path) -> tuple[PrivateKey, _PrivateMaterial]:
     """Read the project key through protected descriptors and collect every known private key material.
 
-    Every seed and private key file is read exactly once; its material — the
-    file's bytes, its whitespace-free text, their base64 decodings and, when
-    it parses, the key's text, secret and components — comes from those bytes.
-    An unsafe file (a symlink, a special or hard-linked file) is refused; a
-    retired or staged seed whose contents do not parse still contributes its
-    spellings.
+    The signing key is the seed that matches the pinned ``public_key``, and
+    ``keys/project.pub`` must hold the project's original key: the first
+    ``key_history`` key, else the pin (without a pin, the signing seed's own
+    key, as released). Every seed and private key file is read exactly once;
+    its material — the file's bytes, its whitespace-free text, their base64
+    decodings and, when it parses, the key's text, secret and components —
+    comes from those bytes. An unsafe file (a symlink, a special or
+    hard-linked file) is refused; a seed whose contents do not parse still
+    contributes its spellings.
     """
 
-    seed = project / PROJECT_DIRECTORY / "keys" / "project.seed"
+    metadata = read_project(project)
     try:
-        data = _read_project_key_file(project, seed.name)
-    except (OSError, ValueError) as exc:
-        raise ValueError(f"cannot read project signing seed: {exc}") from exc
-    key = _parse_project_seed(data, seed)
+        _refuse_lost_pin(metadata)
+    except ValueError as exc:
+        raise ValueError(f"cannot export: {exc}") from exc
+    pinned = pinned_project_key(metadata)
+    history = project_key_history(metadata)
+    try:
+        name, data, key = _project_signing_seed(project)
+    except ValueError as exc:
+        raise ValueError(f"cannot export while no project seed matches the pinned public_key: {exc}") from exc
     public = key.public_key.text
-    if public != read_public_key_file(project_public_key_path(project)):
-        raise ValueError("project private and public keys do not match")
-    pinned = pinned_project_key(read_project(project))
     if pinned is not None and public != pinned:
-        raise ValueError("the project key does not match the public_key project.json pins")
+        raise ValueError(f"cannot export while no project seed matches the pinned public_key: {name} holds another key")
+    original = history[0].key if history else public
+    if read_public_key_file(project_public_key_path(project)) != original:
+        raise ValueError(
+            "keys/project.pub does not hold the project's original key "
+            f"({'the first key_history key' if history else 'the pinned key'}); repair the project first"
+        )
     material = _PrivateMaterial()
     material.add_key(key, data)
+    # Every private file of the operator's identity key store: legacy slots, ring pairs, removed-* files.
+    try:
+        identity_files = _identity_store_private_files()
+    except ValueError as exc:
+        raise ValueError(f"cannot export while the identity key store cannot be read safely: {exc}") from exc
+    for _location, identity_data in identity_files:
+        material.add_file(identity_data)
     for entry in project.rglob("*"):
         relative = _relative(entry, project)
-        if not (_v1_private_key(relative) or _rekey_seed(relative)):
+        if relative == f"{_KEYS_DIRECTORY}/{name}" or not (_v1_private_key(relative) or _project_seed_file(relative)):
             continue
         try:
-            material.add_file(_read_private_file(project, entry))
+            data = _read_private_file(project, entry)
         except FileNotFoundError:
             continue
+        if _project_seed_file(relative) and _ROTATION_MARKER.fullmatch(entry.name) is not None:
+            with contextlib.suppress(ValueError):
+                _parse_rotation_marker(data)
+                # A valid rotation marker holds a public key and a status: excluded from the export, not private.
+                continue
+        material.add_file(data)
     return key, material
 
 
@@ -338,13 +378,18 @@ def _directory_tree_digest(directories: Iterable[str], files: Mapping[str, bytes
 def _reject_output_collision(project: Path, destination: Path) -> None:
     if destination == project:
         raise ValueError("export output cannot be the project directory")
+    identity_keys = keys_home()
+    if destination.is_relative_to(identity_keys) or destination.is_relative_to(identity_keys.resolve()):
+        raise ValueError(f"export output cannot be inside the identity key store: {destination}")
     if destination.exists():
-        control = project / PROJECT_DIRECTORY
-        for protected in control.rglob("*"):
+        protected_files = [*(project / PROJECT_DIRECTORY).rglob("*"), *identity_keys.glob("*")]
+        for protected in protected_files:
             if protected.is_file():
                 try:
                     if os.path.samefile(destination, protected):
-                        raise ValueError(f"export output collides with protected project data: {destination}")
+                        raise ValueError(
+                            f"export output collides with protected project data or identity keys: {destination}"
+                        )
                 except OSError:
                     pass
     try:
@@ -385,15 +430,16 @@ def export_project(out_path: str | Path, project_path: str | Path | None = None)
     :param out_path: Destination ZIP path.
     :param project_path: Project root, or None to discover the nearest project.
     :return: The destination path.
-    :raises ValueError: If the project is unsafe to export or its identity is invalid.
+    :raises ValueError: If the project is unsafe to export, no seed matches its pinned key, it records a
+        ``key_history`` but pins no key, its ``keys/project.pub`` is not its original key, the project key is also
+        in an identity's key ring, or the pin moved before publication.
     """
 
     project = require_project(project_path)
     destination = Path(out_path).expanduser().resolve()
     _reject_output_collision(project, destination)
-    if project_rekey_in_progress(project):
-        raise ValueError("a project key rotation is incomplete; finish it with `httk project rekey` before exporting")
     key, material = _read_seed(project)
+    _check_signer_designations(project, [("project", key.public_key)])
     files, directories = _inventory(project, destination, material)
     # One read per file: the bytes the guard checked are the bytes hashed, digested and archived.
     digest = _directory_tree_digest(directories, files)
@@ -413,6 +459,8 @@ def export_project(out_path: str | Path, project_path: str | Path | None = None)
         "key": key.public_key.text,
         "signature": base64.b64encode(key.sign(_signed_message(manifest_bytes))).decode("ascii"),
     }
+    # Publication: the signing key must still be the pin, after an inventory that may have taken a while.
+    _check_signer_designations(project, [("project", key.public_key)])
     _zip_write(
         destination, {**payloads, "export/manifest.json": manifest_bytes, "export/signature": _json_bytes(signature)}
     )
@@ -466,7 +514,7 @@ def _check_v2_signature(signature: Mapping[str, object], manifest_bytes: bytes, 
 
 
 def _check_v3_signature(
-    signature: Mapping[str, object], manifest_bytes: bytes, pinned_text: object, public_file: str
+    signature: Mapping[str, object], manifest_bytes: bytes, pinned_text: object
 ) -> tuple[str, str | None]:
     """Check a version 3 signature by the pinned key; return the key and why it cannot be checked here."""
 
@@ -476,7 +524,7 @@ def _check_v3_signature(
     name, separator, _encoded = key_text.partition(":")
     if not separator:
         raise ValueError("export signature is malformed")
-    if key_text != pinned_text or key_text != public_file:
+    if key_text != pinned_text:
         raise ValueError("export signature key does not match the pinned project key")
     if name not in SIGNATURE_ALGORITHMS:
         return key_text, unsupported_signature_algorithm_message(name)
@@ -573,18 +621,18 @@ def verify_export(
                 raise ValueError("bundled project metadata has no pinned public key")
             try:
                 bundled_public = canonical_public_key(public_file)
+                history = project_key_history(metadata)
             except ValueError as error:
-                raise ValueError("bundled project public key is invalid") from error
-            if bundled_public != pinned:
-                raise ValueError("bundled project public key does not match its pinned key")
+                raise ValueError("bundled project public key or key history is invalid") from error
+            if bundled_public != (history[0].key if history else pinned):
+                raise ValueError("bundled project public key is neither its first key_history key nor its pinned key")
         else:
             # An algorithm this httk does not know: the key texts can only be compared verbatim.
             pinned = str(metadata.get("public_key", ""))
         if version == 2:
             _check_v2_signature(signature, manifest_bytes, pinned)
         else:
-            reference = pinned if algorithm in SIGNATURE_ALGORITHMS else public_file
-            pinned, unverifiable = _check_v3_signature(signature, manifest_bytes, pinned, reference)
+            pinned, unverifiable = _check_v3_signature(signature, manifest_bytes, pinned)
         file_names: list[str] = []
         for item in files:
             if (

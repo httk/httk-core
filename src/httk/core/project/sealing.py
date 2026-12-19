@@ -21,6 +21,16 @@ text, in signature order) into the body, records a SHAKE256 ``body_shake256``
 and per-file ``shake256`` digests, pins member seals by ``seal_shake256`` too,
 and is signed by any supported algorithm. New writers pass
 ``format_version=2``; core's own project seal is always version 2.
+
+A seal file may also carry signature layers (:mod:`httk.core.project.layers`)
+that countersign it without changing a byte of it; ``httk project upgrade``
+adds the current signatures to an older seal that way, so no seal is ever
+rebuilt. The frozen readers (:func:`read_seal`, :func:`parse_seal`,
+:func:`verify_seal` and :func:`verify_signed_body`) refuse a layered file and
+never unwrap it; :func:`read_layered_seal` and :func:`verify_layered_seal` read
+and verify one layer-aware, and :func:`verify_project` accepts a layered
+project seal. :func:`release_authorities` is the one rule deciding whose
+signature on a release record counts against a (layered) seal.
 """
 
 import base64
@@ -30,7 +40,7 @@ import json
 import logging
 import os
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .._json import json_bytes, write_json_atomic
@@ -38,6 +48,7 @@ from ..crypto import (
     ED25519,
     SIGNATURE_ALGORITHMS,
     PrivateKey,
+    PublicKey,
     ed25519_public_key,
     ed25519_sign,
     ed25519_verify,
@@ -45,62 +56,84 @@ from ..crypto import (
 )
 from ..digests import shake256_hex
 from ..format_messages import missing_backend_message, require_document_version
-from ..identity import identity_key_paths, identity_private_key, local_public_keys
+from ..identity import (
+    _identity_items,
+    _signing_seed_path,
+    identity_key_paths,
+    identity_private_key,
+    local_public_keys,
+    normalize_identity_selector,
+    read_identity_config,
+    resolve_identity_key,
+)
 from ..records import file_records
 from ..register.members import project_member_handler
 from ._signatures import UNVERIFIABLE, check_bound_signatures, untrusted_reason
 from .anchor import (
     PROJECT_DIRECTORY,
+    PROJECT_FILE,
+    LegacyProjectError,
     accepted_signature_algorithms,
     canonical_public_key,
     discover_project,
     format_public_key,
     key_fingerprint,
     parse_public_key,
+    pinned_project_key,
     read_project,
+    without_revoked_keys,
 )
-from .manifests import (
-    _canonical_keys,
-    _project_private_key,
-    _project_signer_keys,
-    _publish_bytes,
-    _refuse_unrelated_local_signers,
-    _same_records,
-    project_exclusions,
-    resolve_trusted_keys,
+from .layers import (
+    LayeredDocument,
+    LayeredError,
+    LayeredVerification,
+    is_layered,
+    parse_layered,
+    read_base_bytes,
+    read_layered,
+    verify_layered,
 )
-from .members import ProjectMemberSealFile, ProjectMemberSealUpgrade, project_members
+from .manifests import _check_signer_designations, _pin_seed_name, _project_private_key, project_exclusions
+from .members import ProjectMemberSealFile, project_members
 
 __all__ = [
     "INVALID",
+    "MAX_SEAL_BYTES",
     "UNVERIFIABLE",
     "VALID_TRUSTED",
     "VALID_UNKNOWN_KEY",
     "Discrepancy",
+    "LayeredSeal",
     "Seal",
     "SealError",
     "SealKey",
     "SealKeys",
     "SealReport",
+    "SealSelectorError",
+    "SealSignerError",
     "SealVerification",
     "SealedError",
     "build_seal_body",
+    "check_signing_keys",
     "default_project_keys",
     "diff_records",
     "is_project_sealed",
+    "normalize_seal_key_refs",
     "normalize_trusted_keys",
+    "parse_layered_seal",
     "parse_seal",
     "project_seal_path",
+    "read_layered_seal",
     "read_seal",
+    "release_authorities",
     "resolve_seal_keys",
     "resolve_signing_keys",
     "seal_project",
     "seal_signers",
-    "seal_upgrade_provenance",
     "sign_seal_body",
     "signing_key",
     "unseal_project",
-    "upgrade_project_seal",
+    "verify_layered_seal",
     "verify_project",
     "verify_seal",
     "verify_seal_body",
@@ -120,6 +153,8 @@ _FORMAT_VERSION = 1
 _FORMAT_VERSION_V2 = 2
 #: Every seal version this httk reads; it writes version 2 for its own project seals.
 _FORMAT_VERSIONS = (1, 2)
+#: The largest seal document (its base, without layers) any seal reader accepts.
+MAX_SEAL_BYTES = 32 * 1024 * 1024
 
 #: The signing roles a seal understands.
 ROLE_PROJECT = "project"
@@ -141,7 +176,26 @@ SealKey = tuple[str, bytes | PrivateKey]
 #: The members of a seal document that make up the signed body.
 _BODY_MEMBERS = ("format", "format_version", "kind", "subject", "created_at", "records")
 _BODY_MEMBERS_V2 = (*_BODY_MEMBERS, "signers")
-_OPTIONAL_BODY_MEMBERS_V2 = ("upgraded_from",)
+
+#: The default loose-file exclusions of a version 1 project seal, frozen as httk-core 2.1.5 applied them:
+#: what a version 1 seal covers never changes with the exclusions of later versions.
+_V1_DEFAULT_EXCLUSIONS = (
+    f"{PROJECT_DIRECTORY}/{PROJECT_FILE}",
+    f"{PROJECT_DIRECTORY}/keys/*.seed",
+    f"{PROJECT_DIRECTORY}/keys/*.priv",
+    f"{PROJECT_DIRECTORY}/remotes/**/credentials*",
+    f"{PROJECT_DIRECTORY}/launchers/**/credentials*",
+    f"{PROJECT_DIRECTORY}/computers/**/credentials*",
+    f"{PROJECT_DIRECTORY}/manifest.jsonl.bz2",
+    f"{PROJECT_DIRECTORY}/seal.json",
+    ".httk-project/project.json",
+    ".httk-project/keys/*.seed",
+    ".httk-project/keys/*.priv",
+    ".httk-project/remotes/**/credentials*",
+    ".httk-project/launchers/**/credentials*",
+    ".httk-project/computers/**/credentials*",
+    ".httk-project/manifest.jsonl.bz2",
+)
 
 #: The kind of an id-ledger segment signature, which must never be written unsigned.
 _LEDGER_KIND = "httk-idledger-segment"
@@ -154,6 +208,33 @@ class SealError(RuntimeError):
     member a project seal must cover is itself unsealed or has no handler. It
     never means an action was refused because something was already sealed; that
     is :class:`SealedError`.
+    """
+
+
+class SealSignerError(SealError):
+    """A seal-key ref names a signer that exists, or was named explicitly, but cannot sign.
+
+    :func:`resolve_signing_keys` never narrows the signers silently: the
+    signing request fails with this error when an explicit ref
+    (``identity:<selector>`` or a seed file) is unavailable or cannot sign,
+    when any ref resolves to a key whose algorithm this installation cannot
+    sign with, when a key is designated twice (a project key signing as an
+    identity, say) or a project-role key is no longer the project's pin, and
+    when the ``project`` or ``identity`` role has a key that cannot sign (a
+    refused project seed, a dangling default-key pointer). A role with no key
+    at all here — no project, no project seed on this machine, no configured
+    identity — is a missing role, as released. Callers that seal on a
+    best-effort basis (a manager sealing a succeeded job) may catch it and
+    leave the signer out, with a WARNING; every other caller lets it fail.
+    """
+
+
+class SealSelectorError(SealSignerError):
+    """An explicit identity key selector in a seal-key ref cannot sign.
+
+    It is malformed, names no configured identity or no key, selects several
+    keys, or selects a verify-only, ambiguous or incomplete key. An explicit
+    selector never narrows the signers silently: the signing request fails.
     """
 
 
@@ -207,7 +288,6 @@ class Seal:
     :param format_version: The seal's format version.
     :param body_shake256: The recorded digest of a version 2 signed body; empty for version 1.
     :param signers: The signers a version 2 body binds, ``{role, key}`` in signature order.
-    :param upgraded_from: The signed provenance of a version 2 seal that upgraded an older one.
     :param file_sha256: The SHA-256 of the exact bytes the seal was parsed from, when known.
     """
 
@@ -222,7 +302,6 @@ class Seal:
     format_version: int = _FORMAT_VERSION
     body_shake256: str = ""
     signers: tuple[dict[str, object], ...] = ()
-    upgraded_from: dict[str, object] | None = None
     file_sha256: str = ""
 
     @property
@@ -245,6 +324,7 @@ class SealVerification:
     :param missing_signers: The expected roles that the seal did not carry.
     :param discrepancies: How the subject diverges from the seal, if at all.
     :param signer_algorithms: The algorithm of each verified signature, parallel to *signers*.
+    :param layered: The base and per-layer results of a seal that carries signature layers, else ``None``.
     """
 
     valid: bool
@@ -254,16 +334,17 @@ class SealVerification:
     missing_signers: tuple[str, ...]
     discrepancies: tuple[Discrepancy, ...]
     signer_algorithms: tuple[str, ...] = ()
+    layered: LayeredVerification | None = None
 
     def as_entry(self, level: str, subject: str) -> dict[str, object]:
         """Return this verdict as one whole-tree report entry.
 
         :param level: The subject level this verdict is for.
         :param subject: The subject identifier this verdict is for.
-        :return: The JSON-compatible report entry.
+        :return: The JSON-compatible report entry; a layered seal's also carries ``base`` and ``layers``.
         """
 
-        return {
+        entry: dict[str, object] = {
             "level": level,
             "subject": subject,
             "valid": self.valid,
@@ -274,6 +355,46 @@ class SealVerification:
             "missing_signers": list(self.missing_signers),
             "discrepancies": [{"kind": item.kind, "path": item.path} for item in self.discrepancies],
         }
+        if self.layered is not None:
+            entry["base"] = self.layered.base.as_mapping()
+            entry["layers"] = [layer.as_mapping() for layer in self.layered.layers]
+        return entry
+
+
+@dataclass(frozen=True)
+class LayeredSeal:
+    """One seal file read layer-aware: the signature layers over its base, and the seal its base holds.
+
+    It is one byte representation: :attr:`seal` is parsed from the document's
+    base bytes when the object is made, so the seal and the bytes the layers
+    countersign can never disagree.
+
+    :param document: The base bytes and the signature layers; a plain seal has no layers.
+    :param path: Where the file was read from, for messages and :attr:`Seal.path`.
+    """
+
+    document: LayeredDocument
+    path: Path
+    seal: Seal = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        """Parse the seal from the base bytes.
+
+        :raises LayeredError: If the document carries layers and its base is not a valid seal.
+        :raises ValueError: If a plain base is not a valid seal document of a supported version.
+        """
+
+        location = Path(self.path)
+        object.__setattr__(self, "path", location)
+        try:
+            seal = parse_seal(self.document.base, location=location)
+        except ValueError as exc:
+            if self.document.layers:
+                raise LayeredError(
+                    f"the base of the layered file {os.fspath(location)} is not a valid seal: {exc}"
+                ) from exc
+            raise
+        object.__setattr__(self, "seal", seal)
 
 
 @dataclass(frozen=True)
@@ -325,19 +446,101 @@ def _role_of(ref: str) -> str:
     return ROLE_FILE
 
 
+def _project_key_for_ref(project_root: Path, *, strict: bool = False) -> PrivateKey | None:
+    """Resolve the ``project`` ref to the project's signing key, or ``None`` when the project has none here.
+
+    There is no key outside a project and when the seed of the pin is not on
+    this machine. A seed that is present but refused is logged as a WARNING
+    and unavailable, as released, or, when *strict*, a :class:`SealSignerError`.
+    """
+
+    project = discover_project(project_root)
+    if project is None:
+        return None
+    try:
+        return _project_private_key(project)
+    except ValueError as exc:
+        try:
+            seed = (
+                project
+                / PROJECT_DIRECTORY
+                / "keys"
+                / _pin_seed_name(project, pinned_project_key(read_project(project)))
+            )
+        except (OSError, ValueError):
+            seed = project / PROJECT_DIRECTORY / "keys" / "project.seed"
+        if os.path.lexists(seed):
+            if strict:
+                raise SealSignerError(f"seal key 'project' cannot sign: {exc}") from exc
+            _LOGGER.warning("the project seed will not sign: %s", exc, extra={"context": "seal_key_refused"})
+        return None
+
+
+def _file_key_for_ref(ref: str, *, strict: bool = False) -> PrivateKey | None:
+    """Resolve a seed-file ref, or return ``None`` when the file is absent or not a seed.
+
+    When *strict*, a seed-file ref that does not resolve is a :class:`SealSignerError`: a file is named explicitly.
+    """
+
+    path = Path(ref).expanduser()
+    try:
+        return PrivateKey.from_text(path.read_text(encoding="ascii"))
+    except (OSError, ValueError) as exc:
+        if strict:
+            raise SealSignerError(f"seal key file {ref!r} cannot sign: {exc}") from exc
+        return None
+
+
+def _selected_identity_key(ref: str) -> PrivateKey:
+    """Resolve an explicit ``identity:<selector>`` ref through the identity selector resolver.
+
+    A malformed, unknown, ambiguous or verify-only selection fails the signing
+    request instead of narrowing its signers.
+    """
+
+    try:
+        selected = resolve_identity_key(ref.removeprefix("identity:"), signing=True)
+        key = identity_private_key(selected.seed_path)
+    except ValueError as exc:
+        raise SealSelectorError(f"seal key {ref!r} cannot sign: {exc}") from exc
+    if key is None:
+        raise SealSelectorError(f"seal key {ref!r} cannot sign: its seed vanished")
+    return key
+
+
 def _private_key_for_ref(ref: str, project_root: Path) -> PrivateKey | None:
-    """Resolve one key ref to a private key, or ``None`` when it is unavailable."""
+    """Resolve one key ref to a private key, or ``None`` when its role has no key here.
+
+    The bare ``identity`` ref keeps its released meaning: the default
+    identity's default key, and no key when none is configured.
+    ``identity:<selector>`` goes through
+    :func:`~httk.core.identity.resolve_identity_key` and fails clearly, as does
+    a seed-file ref that does not resolve and a ``project`` or ``identity``
+    role whose key is present but cannot sign.
+    """
 
     if ref == ROLE_PROJECT:
-        project = discover_project(project_root)
-        if project is None:
-            return None
+        return _project_key_for_ref(project_root, strict=True)
+    if ref == ROLE_IDENTITY:
         try:
-            return _project_private_key(project)
+            return identity_private_key()
         except ValueError as exc:
-            if (project / PROJECT_DIRECTORY / "keys" / "project.seed").exists():
-                _LOGGER.warning("the project seed will not sign: %s", exc, extra={"context": "seal_key_refused"})
-            return None
+            raise SealSignerError(f"seal key 'identity' cannot sign: {exc}") from exc
+    if ref.startswith("identity:"):
+        return _selected_identity_key(ref)
+    return _file_key_for_ref(ref, strict=True)
+
+
+def _frozen_private_key_for_ref(ref: str, project_root: Path) -> PrivateKey | None:
+    """Resolve one key ref as released callers of :func:`resolve_seal_keys` expect, or return ``None``.
+
+    ``identity:<short>`` is the default key of a configured identity, or the
+    legacy slot of an unconfigured short name; a selector, an invalid short
+    name, and an identity with no key are unavailable, as they were.
+    """
+
+    if ref == ROLE_PROJECT:
+        return _project_key_for_ref(project_root)
     if ref == ROLE_IDENTITY:
         return identity_private_key()
     if ref.startswith("identity:"):
@@ -346,12 +549,34 @@ def _private_key_for_ref(ref: str, project_root: Path) -> PrivateKey | None:
             seed_path = identity_key_paths(short)[0]
         except ValueError:
             return None
-        return identity_private_key(seed_path)
-    path = Path(ref).expanduser()
-    try:
-        return PrivateKey.from_text(path.read_text(encoding="ascii"))
-    except (OSError, ValueError):
-        return None
+        configured = short in _identity_items(read_identity_config())
+        return identity_private_key(_signing_seed_path(short) if configured else seed_path)
+    return _file_key_for_ref(ref)
+
+
+def normalize_seal_key_refs(refs: Sequence[str]) -> list[str]:
+    """Return seal-key refs in the form to persist (``seal.keys``, ``seal_keys``).
+
+    Every writer of a persisted ref list calls this before writing: an
+    ``identity:SHORT#ALGORITHM`` or ``identity:SHORT#sha256:PREFIX`` ref
+    becomes ``identity:SHORT#sha256:<full fingerprint>``, so a key added to
+    the ring later never changes what it names; ``identity:SHORT`` keeps
+    following the identity's default key, and every other ref is unchanged.
+
+    :param refs: The refs to normalize.
+    :return: The normalized refs, in order.
+    :raises SealSelectorError: If an identity ref is malformed or selects no key or several.
+    """
+
+    normalized: list[str] = []
+    for ref in refs:
+        if ref.startswith("identity:"):
+            try:
+                ref = "identity:" + normalize_identity_selector(ref.removeprefix("identity:"))
+            except ValueError as exc:
+                raise SealSelectorError(f"seal key {ref!r}: {exc}") from exc
+        normalized.append(ref)
+    return normalized
 
 
 def signing_key(key: bytes | PrivateKey) -> PrivateKey:
@@ -369,20 +594,27 @@ def resolve_signing_keys(refs: Sequence[str], *, project_root: str | os.PathLike
     """Resolve seal-key refs to the signing keys that are actually available, of any algorithm.
 
     A ref is ``project`` (the project's own signing seed, discovered from
-    *project_root*), ``identity`` (the default operator identity),
-    ``identity:<short>`` (a named identity), or the path of a seed file. An
-    Ed25519 key resolves to its raw 32-byte seed, a key of another algorithm
-    to a :class:`~httk.core.crypto.PrivateKey`;
+    *project_root*), ``identity`` (the default operator identity's default
+    key), ``identity:<selector>`` (``SHORT``, ``SHORT#ALGORITHM`` or
+    ``SHORT#sha256:HEX``, resolved by
+    :func:`~httk.core.identity.resolve_identity_key`), or the path of a seed
+    file. An Ed25519 key resolves to its raw 32-byte seed, a key of another
+    algorithm to a :class:`~httk.core.crypto.PrivateKey`;
     :func:`~httk.core.project.sealing.signing_key` turns either into a private
-    key. An unavailable ref — including a key whose algorithm this
-    installation cannot sign with, which is also logged as a WARNING — is
-    skipped rather than fatal; only resolving no key at all is an error. This
-    is the algorithm-agile resolver; :func:`resolve_seal_keys` keeps its
-    released Ed25519-only contract.
+    key. A ``project`` or ``identity`` role with no key here (no project, no
+    seed of its pin on this machine, no configured identity or a verify-only
+    default key) is a missing role, as released; every other failure is a
+    :class:`SealSignerError` and fails the request rather than narrowing its
+    signers (see there). This is the algorithm-agile resolver;
+    :func:`resolve_seal_keys` keeps its released Ed25519-only contract.
 
     :param refs: The key refs to resolve, in order.
     :param project_root: The tree the ``project`` ref is discovered from.
     :return: The resolved keys and the roles that could not be resolved.
+    :raises SealSelectorError: If an explicit identity selector cannot sign.
+    :raises SealSignerError: If an explicit seed-file ref does not resolve, a key cannot sign with this
+        installation's backends, a role's present key cannot sign, or in a project a key is designated twice or a
+        project-role key is not the pin: one fingerprint-based check refuses that for every signature in a project.
     :raises SealError: If no key at all could be resolved.
     """
 
@@ -393,13 +625,9 @@ def resolve_signing_keys(refs: Sequence[str], *, project_root: str | os.PathLike
         role = _role_of(ref)
         key = _private_key_for_ref(ref, root)
         if key is not None and not signature_algorithm_available(key.algorithm):
-            _LOGGER.warning(
-                "seal key %r cannot sign here: %s",
-                ref,
-                missing_backend_message(key.algorithm, operation="signing with"),
-                extra={"context": "seal_key_algorithm"},
+            raise SealSignerError(
+                f"seal key {ref!r} cannot sign here: {missing_backend_message(key.algorithm, operation='signing with')}"
             )
-            key = None
         if key is None:
             missing.append(role)
             _LOGGER.info(
@@ -411,14 +639,55 @@ def resolve_signing_keys(refs: Sequence[str], *, project_root: str | os.PathLike
         keys.append((role, key.secret if key.algorithm == ED25519 else key))
     if not keys:
         raise SealError(f"no seal signing key could be resolved from {list(refs)}")
+    _refuse_double_designations(root, keys)
     return SealKeys(tuple(keys), tuple(missing))
+
+
+def check_signing_keys(keys: Sequence[SealKey], *, project_root: str | os.PathLike[str]) -> None:
+    """Check resolved signing keys against the project of *project_root*, immediately before they sign.
+
+    :func:`resolve_signing_keys` runs this check as it resolves; a caller
+    that holds resolved keys for a while — or was handed them — runs it again
+    right before it publishes what they signed, once with all of them:
+    ``project.json`` and the key rings are read once per call. A project-role
+    key must still be the project's pin (a rekey or revocation since then
+    refuses; a project that records a ``key_history`` but lost its pin signs
+    as the project not at all), and no key may be designated twice (a key of
+    the project's lineage signing as an identity or seed file, the project key
+    held by an identity's ring, an identity or seed-file key two rings hold).
+    Outside a project only an identity-role key two rings hold is refused, as
+    at its resolution; below an httk v1 project (which has no key lineage) the
+    keys are checked as outside a project.
+
+    :param keys: The signing keys, each a ``(role, key)`` pair.
+    :param project_root: The tree whose nearest project the keys sign in.
+    :raises SealSignerError: If a key is refused.
+    """
+
+    root = Path(project_root).expanduser().resolve()
+    try:
+        try:
+            project = discover_project(root)
+        except LegacyProjectError:
+            project = None  # a v1 project pins no key and records no lineage: only the ring rules apply
+        _check_signer_designations(project, [(role, signing_key(key).public_key) for role, key in keys])
+    except ValueError as exc:
+        raise SealSignerError(str(exc)) from exc
+
+
+def _refuse_double_designations(root: Path, keys: Sequence[SealKey]) -> None:
+    """Refuse, in the project of *root*, a signer whose key is designated twice or a project key that is not the pin."""
+
+    check_signing_keys(keys, project_root=root)
 
 
 def resolve_seal_keys(refs: Sequence[str], *, project_root: str | os.PathLike[str]) -> SealKeys:
     """Resolve seal-key refs to available Ed25519 seeds, as released callers expect.
 
-    The refs are those of :func:`resolve_signing_keys`, and an unavailable ref
-    is skipped the same way, but every resolved key is the raw 32-byte seed of
+    The refs are the released ones — ``project``, ``identity``,
+    ``identity:<short>`` and seed files, with ``identity:<short>`` the
+    identity's default key — and an unavailable ref, a key selector included,
+    is skipped as it was released, but every resolved key is the raw 32-byte seed of
     an Ed25519 key: the contract of the callers released before other
     algorithms existed, which use each key as Ed25519 bytes. A ref that
     resolves to a key of another algorithm is never dropped silently — that
@@ -436,7 +705,7 @@ def resolve_seal_keys(refs: Sequence[str], *, project_root: str | os.PathLike[st
     keys: list[SealKey] = []
     missing: list[str] = []
     for ref in refs:
-        key = _private_key_for_ref(ref, root)
+        key = _frozen_private_key_for_ref(ref, root)
         if key is not None and key.algorithm != ED25519:
             raise SealError(
                 f"{ref} is a {key.algorithm} key, which this caller predates; upgrade the httk distribution that "
@@ -495,7 +764,6 @@ def build_seal_body(
     *,
     format_version: int = _FORMAT_VERSION,
     keys: Sequence[SealKey] = (),
-    upgraded_from: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     """Assemble the signed body of one seal document.
 
@@ -503,17 +771,15 @@ def build_seal_body(
     — its ``created_at`` is stamped now — so a caller signs and writes it with
     :func:`sign_seal_body` and :func:`write_seal`. The default is the frozen
     version 1 body; ``format_version=2`` binds the signers of *keys* into the
-    body and records *upgraded_from* when given.
+    body.
 
     :param kind: The sealed level, such as ``project`` or a member kind.
     :param subject: The identifiers of the sealed subject.
     :param records: The recorded contents of the sealed subject.
     :param format_version: The seal version to build, 1 or 2.
     :param keys: The keys that will sign a version 2 body, in signature order.
-    :param upgraded_from: The provenance of the older seal a version 2 body upgrades.
     :return: The unsigned seal body.
-    :raises ValueError: If the version is unsupported (``True`` and ``1.0`` are), or *keys* or *upgraded_from* is
-        given for version 1.
+    :raises ValueError: If the version is unsupported (``True`` and ``1.0`` are), or *keys* is given for version 1.
     """
 
     _require_version(format_version, "the seal body to build")
@@ -526,12 +792,10 @@ def build_seal_body(
         "records": list(records),
     }
     if format_version == _FORMAT_VERSION:
-        if keys or upgraded_from is not None:
-            raise ValueError("signers and upgraded_from are bound only into version 2 seal bodies")
+        if keys:
+            raise ValueError("signers are bound only into version 2 seal bodies")
         return body
     body["signers"] = seal_signers(keys)
-    if upgraded_from is not None:
-        body["upgraded_from"] = dict(upgraded_from)
     return body
 
 
@@ -645,7 +909,8 @@ def write_seal(path: Path, body: dict[str, object], keys: Sequence[SealKey]) -> 
     :param body: The seal body from :func:`build_seal_body`.
     :param keys: The signing keys, each a ``(role, key)`` pair.
     :return: The written seal path.
-    :raises SealError: If no signing key is available, or none of *keys* can sign a version 1 body.
+    :raises SealError: If no signing key is available, none of *keys* can sign a version 1 body, or the seal would
+        be larger than :data:`~httk.core.project.sealing.MAX_SEAL_BYTES`, the one limit every seal reader applies.
     :raises ValueError: If the body's version is not one this httk writes.
     """
 
@@ -663,31 +928,14 @@ def write_seal(path: Path, body: dict[str, object], keys: Sequence[SealKey]) -> 
             f"none of the signing keys can sign this version 1 seal of the {body.get('kind')}; "
             "every key was skipped (an older httk-workflow or httk-store signs with ed25519 keys only; upgrade it)"
         )
+    size = len(json_bytes(document)) + 1
+    if size > MAX_SEAL_BYTES:
+        raise SealError(
+            f"the seal of the {body.get('kind')} would be {size} bytes, more than the {MAX_SEAL_BYTES} bytes any seal "
+            "reader accepts; nothing was written (exclude bulky files from it, or split the subject)"
+        )
     write_json_atomic(path, document, durable=True)
     return path
-
-
-def seal_upgrade_provenance(seal: Seal) -> dict[str, object]:
-    """Return the ``upgraded_from`` member that records *seal* inside its upgrade.
-
-    It names the old seal's version, the SHA-256 of its exact bytes (what an
-    enclosing seal recorded as ``seal_sha256``), its creation time and its
-    signers.
-
-    :param seal: The old seal, as :func:`read_seal` or :func:`parse_seal` returned it.
-    :return: The provenance mapping.
-    :raises ValueError: If the seal was not parsed from bytes, so its digest is unknown.
-    """
-
-    if not seal.file_sha256:
-        raise ValueError("the seal's own digest is unknown; parse it with read_seal or parse_seal")
-    return {
-        "format_version": seal.format_version,
-        "digest_algorithm": "sha256",
-        "digest": seal.file_sha256,
-        "created_at": seal.created_at,
-        "signers": [{"role": item.get("role"), "key": item.get("key")} for item in seal.signatures],
-    }
 
 
 # -- reading and signature verification --------------------------------------
@@ -702,9 +950,15 @@ def parse_seal(data: bytes, *, location: str | os.PathLike[str]) -> Seal:
     :param data: The seal document's bytes.
     :param location: Where the bytes came from, for messages and :attr:`Seal.path`.
     :return: The parsed seal.
-    :raises ValueError: If the bytes are not a valid seal document of a supported version.
+    :raises ValueError: If the bytes are not a valid seal document of a supported version, or are a layered
+        file, which this frozen reader never unwraps (:func:`parse_layered_seal` reads one).
     """
 
+    if is_layered(data):
+        raise ValueError(
+            f"{os.fspath(location)} is a layered seal (signature layers over a seal); this reader does not read "
+            "layered files: read it with read_layered_seal, which needs a current httk"
+        )
     try:
         document = json.loads(data)
     except (UnicodeError, json.JSONDecodeError) as exc:
@@ -721,13 +975,10 @@ def parse_seal(data: bytes, *, location: str | os.PathLike[str]) -> Seal:
         raise ValueError(f"seal is missing member {exc.args[0]!r}: {location}") from exc
     digest_member = "body_sha256" if version == _FORMAT_VERSION else "body_shake256"
     signers: object = []
-    upgraded_from: object = None
     if version == _FORMAT_VERSION_V2:
-        body.update({member: document[member] for member in _OPTIONAL_BODY_MEMBERS_V2 if member in document})
-        known = {*body, digest_member, "signatures"}
-        if set(document) != known:
+        if set(document) != {*body, digest_member, "signatures"}:
             raise ValueError(f"seal has members outside its signed body: {location}")
-        signers, upgraded_from = document["signers"], document.get("upgraded_from")
+        signers = document["signers"]
     subject = document["subject"]
     records = document["records"]
     signatures = document.get("signatures")
@@ -738,7 +989,6 @@ def parse_seal(data: bytes, *, location: str | os.PathLike[str]) -> Seal:
         or not isinstance(signatures, list)
         or not isinstance(digest, str)
         or not isinstance(signers, list)
-        or not (upgraded_from is None or isinstance(upgraded_from, dict))
         or not all(isinstance(item, dict) for item in (*records, *signatures, *signers))
     ):
         raise ValueError(f"seal has a malformed body: {location}")
@@ -754,7 +1004,6 @@ def parse_seal(data: bytes, *, location: str | os.PathLike[str]) -> Seal:
         format_version=version,
         body_shake256=digest if version == _FORMAT_VERSION_V2 else "",
         signers=tuple(signers),
-        upgraded_from=upgraded_from,
         file_sha256=hashlib.sha256(data).hexdigest(),
     )
 
@@ -764,12 +1013,48 @@ def read_seal(path: str | os.PathLike[str]) -> Seal:
 
     :param path: The seal file to read.
     :return: The parsed seal.
-    :raises ValueError: If the file is not a valid seal document of a supported version.
+    :raises ValueError: If the file is not a valid seal document of a supported version, or is a layered file,
+        which this frozen reader never unwraps (:func:`read_layered_seal` reads one).
     :raises OSError: If the file cannot be read.
     """
 
     location = Path(path)
     return parse_seal(location.read_bytes(), location=location)
+
+
+def parse_layered_seal(
+    data: bytes, *, location: str | os.PathLike[str], max_base_bytes: int | None = MAX_SEAL_BYTES
+) -> LayeredSeal:
+    """Parse the bytes of one seal file, plain or layered, layer-aware.
+
+    :param data: The seal file's bytes.
+    :param location: Where the bytes came from, for messages and :attr:`Seal.path`.
+    :param max_base_bytes: The largest seal its kind accepts (:data:`~httk.core.project.sealing.MAX_SEAL_BYTES` by default), or ``None`` for
+        no limit.
+    :return: The seal its base holds and the layered document.
+    :raises LayeredError: If the file is layered but its framing, a layer or its base is invalid, or a bound is
+        exceeded.
+    :raises ValueError: If a plain file is not a valid seal document of a supported version.
+    """
+
+    return LayeredSeal(parse_layered(data, max_base_bytes=max_base_bytes, location=location), Path(location))
+
+
+def read_layered_seal(path: str | os.PathLike[str], *, max_base_bytes: int | None = MAX_SEAL_BYTES) -> LayeredSeal:
+    """Read one seal file, plain or layered, layer-aware and within its bounds.
+
+    :param path: The seal file to read.
+    :param max_base_bytes: The largest seal its kind accepts (:data:`~httk.core.project.sealing.MAX_SEAL_BYTES` by default), or ``None`` for
+        no limit.
+    :return: The seal its base holds and the layered document.
+    :raises LayeredError: If the file is layered but its framing, a layer or its base is invalid, or a bound is
+        exceeded.
+    :raises ValueError: If a plain file is not a valid seal document of a supported version.
+    :raises OSError: If the file cannot be read.
+    """
+
+    location = Path(path)
+    return LayeredSeal(read_layered(location, max_base_bytes=max_base_bytes), location)
 
 
 def normalize_trusted_keys(trusted_keys: Iterable[str]) -> set[str]:
@@ -830,6 +1115,11 @@ def verify_signed_body(
 
     _require_version(format_version, "the signed body")
     expected = tuple(expected_roles)
+    if is_layered(body_bytes):
+        # Never unwrapped: a layered file is verified with verify_layered_seal.
+        return SealVerification(
+            False, INVALID, "the signed body is a layered file, which this reader refuses", (), (), ()
+        )
     trusted = normalize_trusted_keys(trusted_keys)
     if format_version == _FORMAT_VERSION_V2:
         return _verify_v2_body(body_bytes, body_sha256, signatures, trusted, expected, accepted_algorithms)
@@ -973,6 +1263,76 @@ def verify_seal(
     )
 
 
+def verify_layered_seal(
+    seal: LayeredSeal | str | os.PathLike[str],
+    *,
+    trusted_keys: Iterable[str] = (),
+    expected_roles: Iterable[str] = (),
+    accepted_algorithms: Collection[str] | None = None,
+    max_base_bytes: int | None = MAX_SEAL_BYTES,
+) -> SealVerification:
+    """Verify one seal and its signature layers at signature level, of any seal kind and version.
+
+    The base seal verifies as :func:`~httk.core.project.sealing.verify_seal_body` verifies it, and the
+    layers as :func:`~httk.core.project.layers.verify_layered` verifies them:
+    the seal is ``valid_trusted`` when any checkable signature, in the base or
+    a layer, is trusted under *trusted_keys* and *accepted_algorithms*, and
+    ``unverifiable`` only when it is not otherwise trusted. A layered seal's
+    verdict carries the base and per-layer results in
+    :attr:`SealVerification.layered`; a file whose layered framing is invalid
+    is ``invalid``. Subject-level checks are done by :func:`verify_project`.
+
+    :param seal: A seal read with :func:`read_layered_seal`, or the path of a seal file.
+    :param trusted_keys: Trust anchors as ``<algorithm>:`` keys or ``sha256:`` fingerprints.
+    :param expected_roles: Signing roles the base seal is expected to carry.
+    :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+    :param max_base_bytes: The largest seal its kind accepts when reading a path (:data:`~httk.core.project.sealing.MAX_SEAL_BYTES` by
+        default), or ``None`` for no limit.
+    :return: The overall signature verdict.
+    :raises ValueError: If a plain file is not a valid seal document.
+    :raises OSError: If the file cannot be read.
+    """
+
+    if not isinstance(seal, LayeredSeal):
+        try:
+            seal = read_layered_seal(seal, max_base_bytes=max_base_bytes)
+        except LayeredError as exc:
+            return SealVerification(False, INVALID, str(exc), (), (), ())
+    trusted = tuple(str(key) for key in trusted_keys)
+    layered = seal
+    expected = tuple(expected_roles)
+
+    base = verify_seal_body(
+        layered.seal, trusted_keys=trusted, expected_roles=expected, accepted_algorithms=accepted_algorithms
+    )
+
+    def verify_base(data: bytes) -> SealVerification:
+        # The seal of a LayeredSeal is parsed from these very base bytes; any other bytes are parsed here.
+        if data is layered.document.base:
+            return base
+        return verify_seal_body(
+            parse_seal(data, location=layered.path),
+            trusted_keys=trusted,
+            expected_roles=expected,
+            accepted_algorithms=accepted_algorithms,
+        )
+
+    result = verify_layered(
+        layered.document, verify_base, trusted_keys=trusted, accepted_algorithms=accepted_algorithms
+    )
+    if not layered.document.layers:
+        return replace(base, valid=result.valid, verdict=result.verdict, reason=result.reason)
+    return replace(
+        base,
+        valid=result.valid,
+        verdict=result.verdict,
+        reason=result.reason,
+        signers=result.signers,
+        signer_algorithms=result.signer_algorithms,
+        layered=result,
+    )
+
+
 # -- record checks -----------------------------------------------------------
 
 
@@ -1009,16 +1369,21 @@ def diff_records(recorded: Sequence[dict[str, object]], actual: Sequence[dict[st
 # -- project seals -----------------------------------------------------------
 
 
-def _seal_exclusions(root: Path, metadata: dict[str, object]) -> tuple[str, ...]:
-    """Return the loose-file exclusions of a project seal.
+def _seal_exclusions(
+    root: Path, metadata: dict[str, object], format_version: int = _FORMAT_VERSION_V2
+) -> tuple[str, ...]:
+    """Return the loose-file exclusions of a project seal of *format_version*.
 
     A project seal's loose files are everything the manifest defaults exclude,
     plus each member's own manifest exclusions, plus each member's whole subtree
     — the subtree is covered through the member's seal digest rather than
-    re-hashed here.
+    re-hashed here. The defaults are keyed on the seal's own version: a version
+    1 seal keeps the frozen defaults it was written with.
     """
 
     patterns: list[str] = list(project_exclusions(metadata))
+    if format_version == _FORMAT_VERSION:
+        patterns[: len(project_exclusions({}))] = _V1_DEFAULT_EXCLUSIONS
     for member in project_members(root):
         try:
             handler = project_member_handler(member.kind)
@@ -1041,29 +1406,23 @@ def _too_old(handler: object, what: str) -> str:
 
 
 def _member_seal_bytes(handler: object, member_root: Path) -> tuple[str, bytes]:
-    """Return a member's identifier and its seal file's bytes, read once.
+    """Return a member's identifier and its seal's base bytes, read once.
 
-    A handler that cannot name its seal file, or an unsealed member, is a :class:`SealError`.
+    A project seal binds a member seal by the digests of its base bytes, so
+    signature layers added to the member seal later never change the binding.
+    A handler that cannot name its seal file, an unsealed member, or a seal
+    file whose layered framing is invalid, is a :class:`SealError`.
     """
 
     if not isinstance(handler, ProjectMemberSealFile):
         raise SealError(_too_old(handler, "write v2 project seals"))
     member_id, path = handler.seal_file(member_root)
     try:
-        return str(member_id), Path(path).read_bytes()
+        return str(member_id), read_base_bytes(path, max_base_bytes=MAX_SEAL_BYTES)
     except OSError as exc:
         raise SealError(f"cannot read the seal of member {member_root}: {exc}") from exc
-
-
-def _upgraded_from_digest(data: bytes) -> str | None:
-    """Return the ``upgraded_from`` digest a version 2 seal's bytes sign, or ``None``."""
-
-    try:
-        seal = parse_seal(data, location="member seal")
-    except ValueError:
-        return None
-    digest = (seal.upgraded_from or {}).get("digest")
-    return digest if seal.format_version == _FORMAT_VERSION_V2 and isinstance(digest, str) else None
+    except LayeredError as exc:
+        raise SealError(f"cannot read the seal of member {member_root}: {exc}") from exc
 
 
 def seal_project(project_root: str | os.PathLike[str], *, keys: SealKeys | None = None) -> Path:
@@ -1076,7 +1435,10 @@ def seal_project(project_root: str | os.PathLike[str], *, keys: SealKeys | None 
     :param project_root: The project root to seal.
     :param keys: The signing keys, or ``None`` to use the project default.
     :return: The project seal path.
-    :raises SealError: If a member is unsealed, a kind has no (recent enough) handler, or no key resolves.
+    :raises SealSignerError: If a signer is designated twice (a project key signing as an identity, say), or a
+        project-role key is not the project's pin when the seal is written.
+    :raises SealError: If a member is unsealed, a kind has no (recent enough) handler, no key resolves, or the seal
+        would be larger than :data:`~httk.core.project.sealing.MAX_SEAL_BYTES`.
     """
 
     root = Path(project_root).expanduser().resolve()
@@ -1112,12 +1474,14 @@ def seal_project(project_root: str | os.PathLike[str], *, keys: SealKeys | None 
         )
     if unsealed:
         raise SealError(f"cannot seal the project while these members are unsealed: {', '.join(unsealed)}")
-    exclusions = _seal_exclusions(root, metadata)
+    exclusions = _seal_exclusions(root, metadata, _FORMAT_VERSION_V2)
     records: list[dict[str, object]] = list(file_records(root, exclusions=exclusions, shake256=True))
     records.extend(member_records)
     resolved = keys if keys is not None else default_project_keys(root)
     subject = {"project_id": str(metadata["project_id"])}
     body = build_seal_body("project", subject, records, format_version=_FORMAT_VERSION_V2, keys=resolved.keys)
+    # Publication: supplied keys, and keys resolved before the tree was hashed, must still sign in this project.
+    _refuse_double_designations(root, resolved.keys)
     return write_seal(project_seal_path(root), body, resolved.keys)
 
 
@@ -1178,6 +1542,23 @@ def _subject_problem(seal: Seal, metadata: Mapping[str, object]) -> str | None:
     return None
 
 
+def _project_seal_problem(seal: Seal, metadata: Mapping[str, object]) -> str | None:
+    """Return why *seal* is not this project's seal: its kind, its subject or its record structure; else ``None``.
+
+    These are the inexpensive checks, without any tree hashing, that
+    verification and upgrade planning share, so a seal of another kind or
+    another project is never classified as this project's.
+    """
+
+    problem = _subject_problem(seal, metadata)
+    if problem is None:
+        try:
+            _project_records(seal)
+        except ValueError as exc:
+            problem = str(exc)
+    return problem
+
+
 def _project_records(seal: Seal) -> tuple[list[dict[str, object]], dict[str, dict[str, object]]]:
     """Split a project seal's records into its loose-file records and its member records by relpath.
 
@@ -1212,17 +1593,17 @@ def _project_records(seal: Seal) -> tuple[list[dict[str, object]], dict[str, dic
     return files, members
 
 
-def _member_digests(handler: object, member_root: Path) -> tuple[str, str, str | None, bytes | None]:
-    """Return a member's identifier and its current seal SHA-256, SHAKE256 and bytes.
+def _member_digests(handler: object, member_root: Path) -> tuple[str, str, str | None]:
+    """Return a member's identifier and the SHA-256 and SHAKE256 of its current seal's base bytes.
 
     A handler without ``seal_file`` (released before version 2 seals) gives only the SHA-256.
     """
 
     if not isinstance(handler, ProjectMemberSealFile):
         member_id, digest = handler.seal_digest(member_root)  # type: ignore[attr-defined]
-        return str(member_id), str(digest), None, None
+        return str(member_id), str(digest), None
     member_id, data = _member_seal_bytes(handler, member_root)
-    return member_id, hashlib.sha256(data).hexdigest(), shake256_hex(data), data
+    return member_id, hashlib.sha256(data).hexdigest(), shake256_hex(data)
 
 
 def _verify_project_records(
@@ -1231,20 +1612,18 @@ def _verify_project_records(
     metadata: dict[str, object],
     files: Sequence[dict[str, object]],
     recorded_members: Mapping[str, dict[str, object]],
-) -> tuple[list[Discrepancy], list[str], list[str]]:
+) -> tuple[list[Discrepancy], list[str]]:
     """Diff a project seal's loose files and member records against the tree.
 
-    Also return the members whose seal was upgraded while this seal was not,
-    and notes about members whose handler is too old to check what a version 2
-    seal records.
+    Also return notes about members whose handler is too old to check what a
+    version 2 seal records.
     """
 
     v2 = seal.format_version >= _FORMAT_VERSION_V2
-    exclusions = _seal_exclusions(root, metadata)
+    exclusions = _seal_exclusions(root, metadata, seal.format_version)
     actual_files = file_records(root, exclusions=exclusions, shake256=v2)
     discrepancies = diff_records(files, actual_files)
     present = {member.path: member for member in project_members(root)}
-    pending: list[str] = []
     notes: list[str] = []
     for relpath in sorted(set(recorded_members) | set(present)):
         if relpath not in present:
@@ -1259,7 +1638,7 @@ def _verify_project_records(
             continue
         try:
             handler = project_member_handler(present[relpath].kind)
-            member_id, sha256, shake256, data = _member_digests(handler, root / relpath)
+            member_id, sha256, shake256 = _member_digests(handler, root / relpath)
         except (LookupError, SealError, OSError):
             discrepancies.append(Discrepancy(relpath, "missing"))
             continue
@@ -1274,9 +1653,7 @@ def _verify_project_records(
             or (v2 and shake256 != recorded["seal_shake256"])
         ):
             discrepancies.append(Discrepancy(relpath, "mismatch"))
-            if data is not None and _upgraded_from_digest(data) == recorded["seal_sha256"]:
-                pending.append(relpath)
-    return discrepancies, pending, notes
+    return discrepancies, notes
 
 
 def verify_project(
@@ -1287,7 +1664,9 @@ def verify_project(
 ) -> SealReport:
     """Verify a project's seal and, when deep, every member seal it references.
 
-    The seal must be a project seal whose subject names exactly this project
+    The project seal may carry signature layers, verified as
+    :func:`verify_layered_seal` verifies them; member seals are bound by the
+    digests of their base bytes. The seal must be a project seal whose subject names exactly this project
     (the ``project_id`` of ``project.json``), with unique, well-formed records
     whose members keep their recorded kind and identifier. Signers count as
     trusted only when their algorithm is among the project's
@@ -1295,7 +1674,7 @@ def verify_project(
     algorithms are not handed to the member handlers either, and while the
     policy restricts anything a ``sha256:`` fingerprint anchor reaches them
     only when it names a key-text anchor or a local identity key of an
-    accepted algorithm.
+    accepted algorithm. A key the project has revoked is never an anchor.
 
     :param project_root: The project root to verify.
     :param trusted_keys: Trust anchors to classify the signers against.
@@ -1304,33 +1683,30 @@ def verify_project(
     """
 
     root = Path(project_root).expanduser().resolve()
-    trusted = tuple(str(key) for key in trusted_keys)
     metadata = read_project(root)
+    trusted = without_revoked_keys(metadata, (str(key) for key in trusted_keys))
     subject = str(metadata.get("project_id", ""))
     if not is_project_sealed(root):
         verification = SealVerification(False, INVALID, "not sealed", (), (), ())
         return SealReport((verification.as_entry("project", subject),), False)
-    seal = read_seal(project_seal_path(root))
+    try:
+        layered = read_layered_seal(project_seal_path(root), max_base_bytes=MAX_SEAL_BYTES)
+    except LayeredError as exc:
+        verification = SealVerification(False, INVALID, str(exc), (), (), ())
+        return SealReport((verification.as_entry("project", subject),), False)
+    seal = layered.seal
     accepted = accepted_signature_algorithms(metadata)
-    base = verify_seal_body(seal, trusted_keys=trusted, accepted_algorithms=accepted)
+    base = verify_layered_seal(layered, trusted_keys=trusted, accepted_algorithms=accepted)
     files: list[dict[str, object]] = []
     recorded_members: Mapping[str, dict[str, object]] = {}
-    problem = _subject_problem(seal, metadata)
+    problem = _project_seal_problem(seal, metadata)
     if problem is None:
-        try:
-            files, recorded_members = _project_records(seal)
-        except ValueError as exc:
-            problem = str(exc)
+        files, recorded_members = _project_records(seal)
     if problem is not None:
         verification = replace(base, valid=False, verdict=INVALID, reason=problem)
     else:
-        discrepancies, pending, notes = _verify_project_records(root, seal, metadata, files, recorded_members)
+        discrepancies, notes = _verify_project_records(root, seal, metadata, files, recorded_members)
         verification = _combine(base, discrepancies)
-        if pending:
-            notes.append(
-                f"the seal of {', '.join(pending)} was upgraded but this project seal was not: "
-                "rerun `httk project seal --upgrade`"
-            )
         if notes:
             verification = replace(verification, reason="; ".join([verification.reason, *notes]))
     entries: list[dict[str, object]] = [verification.as_entry("project", subject)]
@@ -1352,271 +1728,103 @@ def verify_project(
     return SealReport(tuple(entries), ok)
 
 
-# -- re-signing and upgrading project seals -----------------------------------
+# -- release authority --------------------------------------------------------
 
 
-def _continuity_refs(old: Seal, project_keys: Collection[str]) -> list[str]:
-    """Return the key refs that continue an old seal's signers.
+def _key_or_none(text: object) -> PublicKey | None:
+    """Parse one recorded key text, or return ``None`` when it is not a key this httk reads."""
 
-    ``project`` when the old seal carried a project-role signature by one of
-    *project_keys*; ``identity`` only when a local identity key signed it.
-    When neither continues the old seal, that is a :class:`SealError`.
-    """
-
-    refs: list[str] = []
-    if any(
-        item.get("role") == ROLE_PROJECT and _canonical_keys([item.get("key")]) & set(project_keys)
-        for item in old.signatures
-    ):
-        refs.append(ROLE_PROJECT)
-    if _canonical_keys(item.get("key") for item in old.signatures) & set(local_public_keys()):
-        refs.append(ROLE_IDENTITY)
-    if not refs:
-        raise SealError(
-            "no signer of the old project seal is a project key or a local identity, so nothing here may re-sign it"
-        )
-    return refs
-
-
-def _continuity_keys(root: Path, old: Seal, project_keys: Collection[str]) -> tuple[SealKey, ...]:
-    """Resolve the keys that continue an old seal's signers.
-
-    The project key signs when the old seal carried a project-role signature by
-    one of *project_keys*; the operator's default identity signs only when a
-    local identity key signed the old seal. Whatever its role, a signing key
-    that is a local identity key signs only when a local identity signed the
-    old seal, so an identity never signs content that no local identity signed.
-    """
-
-    refs = _continuity_refs(old, project_keys)
-    resolved = resolve_signing_keys(refs, project_root=root)
-    if resolved.missing_roles:
-        raise SealError(f"cannot resolve the {', '.join(resolved.missing_roles)} key that signed the old project seal")
     try:
-        _refuse_unrelated_local_signers(
-            [signing_key(key).public_key.text for _role, key in resolved.keys],
-            _canonical_keys(item.get("key") for item in old.signatures),
-            "project seal",
-        )
-    except ValueError as exc:
-        raise SealError(str(exc)) from exc
-    return resolved.keys
+        return PublicKey.from_text(canonical_public_key(str(text)))
+    except ValueError:
+        return None
 
 
-def _member_unchanged(data: bytes, recorded: Mapping[str, object], *, v2: bool) -> bool:
-    """Whether a member seal's bytes are the ones a project seal recorded, by every digest it recorded.
-
-    That is the SHA-256 and, for a version 2 project seal, the SHAKE256 too.
-    """
-
-    return hashlib.sha256(data).hexdigest() == recorded["seal_sha256"] and (
-        not v2 or shake256_hex(data) == recorded["seal_shake256"]
-    )
-
-
-def _member_upgraded(data: bytes, recorded: Mapping[str, object]) -> bool:
-    """Whether a member seal's bytes are new bytes whose signed ``upgraded_from`` names the recorded SHA-256.
-
-    Only such a seal may claim to be an upgrade of the recorded one; bytes with
-    the recorded SHA-256 are the recorded seal, or a mismatch, never an upgrade.
-    """
-
-    return hashlib.sha256(data).hexdigest() != recorded["seal_sha256"] and (
-        _upgraded_from_digest(data) == recorded["seal_sha256"]
-    )
-
-
-def _check_member_upgrade(
-    handler: object,
-    member_root: Path,
-    data: bytes,
-    recorded: Mapping[str, object],
-    trusted: Sequence[str],
-    accepted: Collection[str] | None,
-) -> None:
-    """Accept *data*, a member seal that differs from the recorded one, only as its trusted upgrade.
-
-    The exact bytes that will be recorded are parsed and checked: a version 2
-    seal of the recorded member (its kind, and a subject naming its
-    identifier) whose signed ``upgraded_from`` names the recorded SHA-256 and
-    that verifies ``valid_trusted``. The handler's own verification then
-    checks the member's tree against it, and the seal file must still hold
-    those bytes afterwards. Anything else is a :class:`SealError`.
-    """
-
-    refused = SealError(f"the upgraded seal of member {member_root.name} is not a trusted upgrade of the sealed one")
-    try:
-        seal = parse_seal(data, location=member_root)
-    except ValueError as exc:
-        raise refused from exc
-    provenance = seal.upgraded_from or {}
-    if (
-        seal.format_version != _FORMAT_VERSION_V2
-        or provenance.get("digest_algorithm") != "sha256"
-        or provenance.get("digest") != recorded["seal_sha256"]
-        or seal.kind != recorded["kind"]
-        or str(recorded["id"]) not in {str(value) for value in seal.subject.values()}
-    ):
-        raise refused
-    if verify_seal_body(seal, trusted_keys=trusted, accepted_algorithms=accepted).verdict != VALID_TRUSTED:
-        raise refused
-    entries = handler.verify(member_root, trusted_keys=_policy_anchors(trusted, accepted), deep=False)  # type: ignore[attr-defined]
-    if not entries or entries[0].get("verdict") != VALID_TRUSTED:
-        raise refused
-    if _member_seal_bytes(handler, member_root)[1] != data:
-        raise SealError(f"the seal of member {member_root.name} changed while it was checked; rerun the upgrade")
-
-
-def _rewrite_project_seal(
-    root: Path,
+def release_authorities(
+    seal: LayeredSeal,
     *,
-    trusted: Sequence[str],
-    accepted: Collection[str] | None,
-    project_keys: Collection[str],
-    tolerated: Collection[str] = (),
-    upgrade: bool = False,
-) -> list[str]:
-    """Rebuild a trusted project seal as a version 2 seal, from its own verified content.
+    trusted_keys: Iterable[str] = (),
+    accepted_algorithms: Collection[str] | None = None,
+    revoked_keys: Iterable[str] = (),
+) -> frozenset[str] | None:
+    """Return the keys whose signature on a release record counts against *seal*; ``None`` when it is unsigned.
 
-    The old seal must verify ``valid_trusted``, be a project seal naming exactly
-    this project with unique, well-formed records, and its members must keep
-    their recorded kind and identifier. Its loose-file records must still equal
-    the tree (only *tolerated* paths may differ), read once for both digests;
-    each member seal's bytes are read once and must match every digest the
-    old seal recorded (``seal_sha256``, and ``seal_shake256`` in a version 2
-    seal). With *upgrade*, each member's handler first
-    upgrades the member's own seal, and a member seal that differs from the
-    recorded one is accepted only as its trusted upgrade
-    (:func:`_check_member_upgrade`); a version 2 project seal whose members
-    all stayed the same is then left alone. Signer continuity, ``upgraded_from``
-    (recorded for a version change and kept otherwise), an atomic replace and a
-    verification after writing (restoring the old seal on failure) complete it.
-    It returns notes about the members that were upgraded, and raises
-    :class:`SealError` when the old seal is not trusted or the project no
-    longer matches it.
+    This is the one rule shared by verification, input moves and collection.
+    The *base candidates* are the keys bound into a version 2 seal's
+    ``signers``, or the keys of a version 1 seal's signatures; a key is
+    *trusted* when *trusted_keys* anchors it (by key text or ``sha256:``
+    fingerprint) and *accepted_algorithms* (when given) accepts its algorithm.
+
+    - When the seal is ``valid_trusted`` (:func:`verify_layered_seal`), the
+      trusted signers authorize: the trusted base candidates and every layer
+      signer whose layer signature verified and that is trusted. A base signer
+      the policy excludes therefore never excuses a missing file of a seal
+      trusted through a layer.
+    - Otherwise only the base authorizes, exactly as before layers existed: its
+      trusted candidates when there are any, else every base candidate (a
+      signer whose key text this httk cannot read stays a candidate by its
+      exact text). A layer signer never authorizes then, so a layer appended
+      to an untrusted seal cannot excuse anything.
+
+    A seal whose base is unsigned returns ``None`` whatever layers it carries:
+    a layer adds no claims, so it never makes an unsigned seal authorize (and
+    no httk writer layers an unsigned base). A seal that does not verify (its
+    base, or any layer) authorizes nothing. A release record carrying layers
+    follows the same rule: one of its
+    signatures counts when it verified and its key is among the returned ones,
+    whether it is in the record's base or in one of its layers. A key in
+    *revoked_keys* never authorizes, in any of these cases: a revoked project
+    key is neither an anchor nor, for an untrusted seal, a base candidate.
+
+    :param seal: The seal, read with :func:`read_layered_seal`.
+    :param trusted_keys: Trust anchors as ``<algorithm>:`` keys or ``sha256:`` fingerprints.
+    :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+    :param revoked_keys: Keys that never authorize, as key texts or ``sha256:`` fingerprints (a project's
+        revoked keys, :func:`~httk.core.project.anchor.revoked_project_keys`).
+    :return: The canonical (or, for keys this httk cannot read, verbatim) key texts that authorize, or ``None``
+        when the base seal carries no signature, layers or not.
     """
 
-    path = project_seal_path(root)
-    old_data = path.read_bytes()
-    old = parse_seal(old_data, location=path)
-    metadata = read_project(root)
-    base = verify_seal_body(old, trusted_keys=trusted, accepted_algorithms=accepted)
-    if base.verdict != VALID_TRUSTED:
-        raise SealError(
-            f"the project seal does not verify as trusted ({base.verdict}: {base.reason}); "
-            "only a valid_trusted seal is rebuilt"
+    base = seal.seal
+    if not base.signatures and not base.signers:
+        # Layers on an unsigned base never create authority (nor remove it): nothing signed the claims.
+        return None
+    # Revocations and anchors compare canonically both ways: a key text revokes its fingerprint, and a
+    # fingerprint revokes every anchor spelled as the key text it names.
+    revoked = normalize_trusted_keys(revoked_keys)
+    revoked |= {key.fingerprint for key in map(_key_or_none, list(revoked)) if key is not None}
+    anchors = [
+        anchor
+        for anchor in normalize_trusted_keys(trusted_keys)
+        if anchor not in revoked and (anchor.startswith("sha256:") or key_fingerprint(anchor) not in revoked)
+    ]
+    verification = verify_layered_seal(seal, trusted_keys=anchors, accepted_algorithms=accepted_algorithms)
+    if verification.verdict == INVALID:
+        return frozenset()
+
+    def unrevoked(key: PublicKey) -> bool:
+        return key.text not in revoked and key.fingerprint not in revoked
+
+    def trusted(key: PublicKey) -> bool:
+        return (
+            unrevoked(key)
+            and (key.text in anchors or key.fingerprint in anchors)
+            and (accepted_algorithms is None or key.algorithm in accepted_algorithms)
         )
-    problem = _subject_problem(old, metadata)
-    if problem is not None:
-        raise SealError(f"{problem}; verify the project")
-    try:
-        recorded_files, recorded_members = _project_records(old)
-    except ValueError as exc:
-        raise SealError(str(exc)) from exc
-    v2 = old.format_version >= _FORMAT_VERSION_V2
-    present = {member.path: member for member in project_members(root)}
-    if set(present) != set(recorded_members):
-        raise SealError("the project's members changed since it was sealed; verify the project")
-    handlers: dict[str, object] = {}
-    for relpath in sorted(recorded_members):
-        recorded = recorded_members[relpath]
-        if recorded["kind"] != present[relpath].kind:
-            raise SealError(f"member {relpath} is no longer of the kind the project seal recorded; verify the project")
-        try:
-            handler = project_member_handler(str(recorded["kind"]))
-        except LookupError as exc:
-            raise SealError(f"project member {relpath!r} has no registered handler: {exc}") from exc
-        if upgrade and not isinstance(handler, ProjectMemberSealUpgrade):
-            raise SealError(_too_old(handler, "upgrade member seals"))
-        member_id, data = _member_seal_bytes(handler, root / relpath)
-        if member_id != recorded["id"]:
-            raise SealError(f"member {relpath} is not the member the project seal recorded; verify the project")
-        if not _member_unchanged(data, recorded, v2=v2) and not (upgrade and _member_upgraded(data, recorded)):
-            raise SealError(f"member {relpath} no longer matches the project seal; verify the project")
-        handlers[relpath] = handler
-    actual = file_records(root, exclusions=_seal_exclusions(root, metadata), shake256=True)
-    if not _same_records(recorded_files, actual, shake256=old.format_version >= 2, tolerated=tolerated):
-        raise SealError("the project's files no longer match its seal; verify the project")
-    keys = _continuity_keys(root, old, project_keys)
-    notes: list[str] = []
-    if upgrade:
-        anchors = _policy_anchors(trusted, accepted)
-        for relpath, handler in handlers.items():
-            if handler.upgrade_seal(root / relpath, trusted_keys=anchors):  # type: ignore[attr-defined]
-                notes.append(f"upgraded the seal of member {relpath}")
-    member_records: list[dict[str, object]] = []
-    changed = False
-    for relpath, handler in handlers.items():
-        recorded = recorded_members[relpath]
-        member_id, data = _member_seal_bytes(handler, root / relpath)
-        if member_id != recorded["id"]:
-            raise SealError(f"member {relpath} is not the member the project seal recorded; verify the project")
-        if not _member_unchanged(data, recorded, v2=v2):
-            if not (upgrade and _member_upgraded(data, recorded)):
-                raise SealError(f"member {relpath} no longer matches the project seal; verify the project")
-            _check_member_upgrade(handler, root / relpath, data, recorded, trusted, accepted)
-            changed = True
-        member_records.append(
-            {**recorded, "seal_sha256": hashlib.sha256(data).hexdigest(), "seal_shake256": shake256_hex(data)}
-        )
-    if upgrade and old.format_version == _FORMAT_VERSION_V2 and not changed:
-        return notes
-    body = build_seal_body(
-        old.kind,
-        old.subject,
-        [*actual, *member_records],
-        format_version=_FORMAT_VERSION_V2,
-        keys=keys,
-        upgraded_from=seal_upgrade_provenance(old) if old.format_version != _FORMAT_VERSION_V2 else old.upgraded_from,
-    )
-    write_seal(path, body, keys)
-    signer_keys = [signing_key(key).public_key.text for _role, key in keys]
-    entry = verify_project(root, trusted_keys=[*trusted, *signer_keys], deep=False).entries[0]
-    if entry["verdict"] != VALID_TRUSTED:
-        _publish_bytes(path, old_data)
-        raise SealError(f"the rebuilt project seal does not verify ({entry['verdict']}: {entry['reason']}); restored")
-    return notes
 
-
-def upgrade_project_seal(
-    project_root: str | os.PathLike[str], *, trusted_keys: Sequence[str | os.PathLike[str]] = ()
-) -> list[str]:
-    """Upgrade every member seal, and the project seal, to version 2.
-
-    The project seal must verify ``valid_trusted`` against the project's pins
-    plus *trusted_keys*, under the project's accepted-algorithm policy. Each
-    member's handler upgrades the member's own seal first (``upgrade_seal``),
-    also under a project seal that is already version 2 (as after a
-    ``httk project rekey``). The project seal is then rebuilt from its
-    verified content (see the module documentation and D5 of the design),
-    re-signed by the keys that continue its signers, and records
-    ``upgraded_from``; a version 2 project seal is rewritten only when a member
-    seal changed. A run that stopped between the members and the project is
-    finished by rerunning it.
-
-    :param project_root: The project root.
-    :param trusted_keys: Explicit trust anchors: keys, ``sha256:`` fingerprints, or ``*.pub`` files.
-    :return: Notes about what was upgraded.
-    :raises SealError: If the project is unsealed, a handler is too old, the seal is not trusted, or the
-        project no longer matches it.
-    """
-
-    root = Path(project_root).expanduser().resolve()
-    if not is_project_sealed(root):
-        raise SealError("the project is not sealed")
-    was_v2 = read_seal(project_seal_path(root)).format_version == _FORMAT_VERSION_V2
-    before = project_seal_path(root).read_bytes()
-    metadata = read_project(root)
-    trusted = resolve_trusted_keys(root, trusted_keys=trusted_keys)
-    notes = _rewrite_project_seal(
-        root,
-        trusted=trusted,
-        accepted=accepted_signature_algorithms(metadata),
-        project_keys=_project_signer_keys(root, metadata),
-        upgrade=True,
-    )
-    if not was_v2:
-        return [*notes, "upgraded the project seal to version 2"]
-    if project_seal_path(root).read_bytes() != before:
-        return [*notes, "re-signed the version 2 project seal over its upgraded members"]
-    return [*notes, "the project seal is already version 2 and every member seal is current"]
+    entries = base.signers if base.format_version >= _FORMAT_VERSION_V2 else base.signatures
+    texts = [entry.get("key") for entry in entries]
+    keys = {text: _key_or_none(text) for text in texts if isinstance(text, str)}
+    candidates = {key.text for key in keys.values() if key is not None and unrevoked(key)}
+    opaque = {text for text, key in keys.items() if key is None}
+    trusted_base = {key.text for key in keys.values() if key is not None and trusted(key)}
+    if verification.verdict != VALID_TRUSTED:
+        return frozenset(trusted_base or candidates | opaque)
+    authorities = set(trusted_base)
+    results = verification.layered.layers if verification.layered is not None else ()
+    for layer, result in zip(seal.document.layers, results, strict=False):
+        for signer in layer.signers:
+            key = _key_or_none(signer.get("key"))
+            if key is not None and key.fingerprint in result.signers and trusted(key):
+                authorities.add(key.text)
+    return frozenset(authorities)

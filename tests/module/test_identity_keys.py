@@ -1,8 +1,7 @@
-"""Identity keys of either algorithm: creation, documents, local trust and rekey."""
+"""Identity keys of either algorithm: creation, documents and local trust (key rings: test_identity_rings)."""
 
 import base64
 import logging
-import os
 from pathlib import Path
 
 import pytest
@@ -20,10 +19,11 @@ from httk.core.identity import (
     identity_private_key,
     identity_public_key,
     initialize_identity,
+    keys_home,
     local_public_keys,
     read_identity_config,
-    rekey_identity,
     remove_identity,
+    resolve_operator_identity,
     sign_document,
     verify_document,
 )
@@ -50,14 +50,20 @@ def _identity(*arguments: str) -> int:
     return identity_command(list(arguments), CLIContext("httk", Path.cwd()))
 
 
+def _seed_path(short: str) -> Path:
+    seed_path = resolve_operator_identity(short).seed_path
+    assert seed_path is not None
+    return seed_path
+
+
 def _key(short: str) -> PrivateKey:
-    key = identity_private_key(identity_key_paths(short)[0])
+    key = identity_private_key(_seed_path(short))
     assert key is not None
     return key
 
 
 def _public_file(short: str) -> str:
-    return identity_key_paths(short)[1].read_text(encoding="ascii")
+    return _seed_path(short).with_suffix(".pub").read_text(encoding="ascii")
 
 
 # -- creation -------------------------------------------------------------------
@@ -68,9 +74,15 @@ def test_new_identities_default_to_the_composite() -> None:
     add_identity("alice", "Alice", "alice@example.test")
     key = _key("alice")
     assert key.algorithm == MLDSA87_ED448_SHAKE256
-    assert identity_key_paths("alice")[0].read_text(encoding="ascii").startswith("mldsa87-ed448-shake256:")
+    # A composite key is a ring pair; the legacy slot released httk reads stays Ed25519-only and empty.
+    assert _seed_path("alice").name == f"identity-alice~{key.public_key.fingerprint[7:23]}.seed"
+    assert _seed_path("alice").read_text(encoding="ascii").startswith("mldsa87-ed448-shake256:")
+    assert not identity_key_paths("alice")[0].exists() and not identity_key_paths("alice")[1].exists()
     assert _public_file("alice") == key.public_key.text + "\n"
-    assert identity_public_key(identity_key_paths("alice")[0]) == key.public_key.text
+    assert identity_public_key(_seed_path("alice")) == key.public_key.text
+    assert read_identity_config()["identities"] == {"alice": {"name": "Alice", "email": "alice@example.test"}}
+    pointer = _seed_path("alice").with_name("identity-alice.default")
+    assert pointer.read_text(encoding="ascii") == key.public_key.fingerprint + "\n"
 
 
 def test_explicit_ed25519_keeps_the_bare_seed_files() -> None:
@@ -97,7 +109,7 @@ def test_explicit_composite_without_backend_creates_nothing(monkeypatch: pytest.
     _without_backend(monkeypatch)
     with pytest.raises(SignatureAlgorithmUnavailable, match="needs cryptography>=48"):
         add_identity("alice", "Alice", "alice@example.test", algorithm=MLDSA87_ED448_SHAKE256)
-    assert not identity_key_paths("alice")[0].exists()
+    assert not keys_home().exists() or not any(keys_home().iterdir())
     assert read_identity_config() == {}
     assert (
         _identity("add", "alice", "--name", "A", "--email", "a@example.test", "--algorithm", MLDSA87_ED448_SHAKE256)
@@ -113,11 +125,12 @@ def test_algorithm_conflicting_with_an_existing_seed_is_refused() -> None:
         initialize_identity("Alice", "alice@example.test", algorithm=MLDSA87_ED448_SHAKE256)
     assert initialize_identity("Alice", "alice@example.test", algorithm="ed25519")[0] is False
     assert initialize_identity("Alice", "alice@example.test")[0] is False
-    # A key file left behind by a removed identity is adopted only when the algorithm agrees.
+    # A removed identity's keys belong to no ring: adding the short name again makes a fresh key.
     add_identity("bob", "Bob", "bob@example.test", algorithm="ed25519")
+    old = _key("bob")
     remove_identity("bob")
-    with pytest.raises(ValueError, match="is ed25519"):
-        add_identity("bob", "Bob", "bob@example.test", algorithm=MLDSA87_ED448_SHAKE256)
+    add_identity("bob", "Bob", "bob@example.test", algorithm="ed25519")
+    assert _key("bob") != old
     setup = setup_command(["--algorithm", MLDSA87_ED448_SHAKE256, "--non-interactive"], CLIContext("httk", Path.cwd()))
     assert setup == 2
 
@@ -150,6 +163,7 @@ def test_unknown_seed_algorithm_names_a_newer_httk() -> None:
     seed_path, _ = identity_key_paths("alice")
     seed_path.parent.mkdir(parents=True)
     seed_path.write_text("future-sig:AAAA\n", encoding="ascii")
+    seed_path.chmod(0o600)
     with pytest.raises(ValueError, match="'future-sig' is not supported by this httk"):
         identity_private_key(seed_path)
 
@@ -182,187 +196,18 @@ def test_documents_of_an_unavailable_algorithm_are_present_but_not_valid(monkeyp
 
 
 @requires_composite
-def test_local_public_keys_use_pub_files_when_the_backend_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_local_public_keys_use_pub_files_when_the_backend_is_missing(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     add_identity("alice", "Alice", "alice@example.test", algorithm=MLDSA87_ED448_SHAKE256)
     add_identity("bob", "Bob", "bob@example.test", algorithm="ed25519")
     expected = local_public_keys()
     assert expected == [_key("alice").public_key.text, _key("bob").public_key.text]
     _without_backend(monkeypatch)
     assert local_public_keys() == expected
-    identity_key_paths("alice")[1].write_text("ed25519:" + base64.b64encode(bytes(32)).decode("ascii") + "\n")
-    with pytest.raises(ValueError, match="does not match the seed's algorithm"):
-        local_public_keys()
-
-
-# -- identity rekey -------------------------------------------------------------
-
-
-def _assert_rekeyed(old: PrivateKey, retired: str = "alice-ed25519") -> None:
-    current = _key("alice")
-    assert current != old
-    assert _public_file("alice") == identity_module._public_file_text(current.public_key)
-    assert _key(retired) == old
-    assert _public_file(retired) == identity_module._public_file_text(old.public_key)
-    configured = read_identity_config()["identities"]
-    assert isinstance(configured, dict)
-    assert configured[retired] == configured["alice"]
-    holders = [short for short in configured if _key(short) == old]
-    assert holders == [retired]
-    assert old.public_key.text in local_public_keys() and current.public_key.text in local_public_keys()
-    assert not identity_key_paths("alice")[0].with_name(".identity-alice.seed.rekey").exists()
-    assert not identity_key_paths("alice")[0].with_name(".identity-alice.seed.rekey-intent").exists()
-
-
-def test_rekey_keeps_the_old_key_as_its_own_identity(capsys: pytest.CaptureFixture[str]) -> None:
-    add_identity("alice", "Alice", "alice@example.test", algorithm="ed25519")
-    old = _key("alice")
-    report = rekey_identity(algorithm="ed25519")
-    assert report["old_short"] == "alice-ed25519" and report["old_public_key"] == old.public_key.text
-    assert read_identity_config()["default_identity"] == "alice"
-    _assert_rekeyed(old)
-    signed = sign_document({"format": "test"}, seed_path=identity_key_paths("alice-ed25519")[0])
-    assert signed["operator_key"] == old.public_key.text and verify_document(signed).valid
-    # A second rotation numbers nothing: the second old key is ed25519 too, so it gets the next free name.
-    second_old = _key("alice")
-    assert _identity("rekey", "alice", "--algorithm", "ed25519") == 0
-    printed = capsys.readouterr().out
-    assert "alice-ed25519-2" in printed and "--operator alice-ed25519-2" in printed
-    assert "httk identity remove alice-ed25519-2" in printed
-    assert _key("alice-ed25519-2") == second_old
-
-
-def test_rekey_skips_names_whose_key_files_remain_after_removal() -> None:
-    add_identity("alice", "Alice", "alice@example.test", algorithm="ed25519")
-    add_identity("alice-ed25519", "Other", "other@example.test", algorithm="ed25519")
-    remove_identity("alice-ed25519")
-    old = _key("alice")
-    assert rekey_identity("alice", algorithm="ed25519")["old_short"] == "alice-ed25519-2"
-    _assert_rekeyed(old, "alice-ed25519-2")
-
-
-@requires_composite
-def test_rekey_to_the_default_composite() -> None:
-    add_identity("alice", "Alice", "alice@example.test", algorithm="ed25519")
-    old = _key("alice")
-    report = rekey_identity("alice")
-    assert report["algorithm"] == MLDSA87_ED448_SHAKE256
-    _assert_rekeyed(old)
-
-
-def test_rekey_refuses_unknown_and_keyless_identities() -> None:
-    with pytest.raises(ValueError, match="no operator identity"):
-        rekey_identity()
-    add_identity("alice", "Alice", "alice@example.test", algorithm="ed25519")
-    with pytest.raises(ValueError, match="unknown identity"):
-        rekey_identity("bob")
-    identity_key_paths("alice")[0].unlink()
-    with pytest.raises(ValueError, match="has no signing key"):
-        rekey_identity("alice")
-
-
-@pytest.mark.parametrize("step", ["retired_public", "config", "replace", "fresh_public"])
-def test_interrupted_rekey_is_completed_by_a_rerun(step: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    add_identity("alice", "Alice", "alice@example.test", algorithm="ed25519")
-    old = _key("alice")
-    seed_path, public_path = identity_key_paths("alice")
-    retired_public = identity_key_paths("alice-ed25519")[1]
-    original_write = identity_module._write_key_file_atomic
-    original_replace = identity_module.os.replace
-
-    def failing_write(path: Path, text: str, mode: int) -> None:
-        if (step, path) in {("retired_public", retired_public), ("fresh_public", public_path)}:
-            raise OSError("injected")
-        original_write(path, text, mode)
-
-    def failing_config(values: object) -> Path:
-        raise OSError("injected")
-
-    def failing_replace(source: object, destination: object) -> None:
-        if destination == seed_path:
-            raise OSError("injected")
-        original_replace(source, destination)  # type: ignore[arg-type]
-
-    with monkeypatch.context() as patch:
-        patch.setattr(identity_module, "_write_key_file_atomic", failing_write)
-        if step == "config":
-            patch.setattr(identity_module, "write_identity_config", failing_config)
-        if step == "replace":
-            patch.setattr(identity_module.os, "replace", failing_replace)
-        with pytest.raises(OSError, match="injected"):
-            rekey_identity("alice", algorithm="ed25519")
-    # At every interruption the current name still has a usable seed.
-    assert identity_private_key(seed_path) is not None
-    report = rekey_identity("alice", algorithm="ed25519")
-    assert report["finished_interrupted"] is (step == "fresh_public")
-    _assert_rekeyed(old)
-    # A completed rekey is not repeated by accident: the next run rotates again.
-    assert rekey_identity("alice", algorithm="ed25519")["old_short"] == "alice-ed25519-2"
-
-
-def test_a_missing_public_file_alone_is_not_an_interrupted_rekey() -> None:
-    add_identity("alice", "Alice", "alice@example.test", algorithm="ed25519")
-    old = _key("alice")
-    identity_key_paths("alice")[1].unlink()
-    report = rekey_identity("alice", algorithm="ed25519")
-    assert report["finished_interrupted"] is False and report["old_short"] == "alice-ed25519"
-    _assert_rekeyed(old)
-
-
-def test_finishing_an_interrupted_rekey_refuses_a_conflicting_algorithm(monkeypatch: pytest.MonkeyPatch) -> None:
-    add_identity("alice", "Alice", "alice@example.test", algorithm="ed25519")
-    old = _key("alice")
-    public_path = identity_key_paths("alice")[1]
-    original_write = identity_module._write_key_file_atomic
-
-    def failing_write(path: Path, text: str, mode: int) -> None:
-        if path == public_path:
-            raise OSError("injected")
-        original_write(path, text, mode)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(identity_module, "_write_key_file_atomic", failing_write)
-        with pytest.raises(OSError, match="injected"):
-            rekey_identity("alice", algorithm="ed25519")
-    with pytest.raises(ValueError, match="interrupted rekey of identity 'alice' to ed25519"):
-        rekey_identity("alice", algorithm=MLDSA87_ED448_SHAKE256)
-    assert rekey_identity("alice")["finished_interrupted"] is True
-    _assert_rekeyed(old)
-
-
-@pytest.mark.parametrize("step", ["intent", "replace", "fresh_public"])
-def test_an_interrupted_rekey_without_a_public_file_never_rotates_twice(
-    step: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    add_identity("alice", "Alice", "alice@example.test", algorithm="ed25519")
-    old = _key("alice")
-    seed_path, public_path = identity_key_paths("alice")
-    intent = seed_path.with_name(".identity-alice.seed.rekey-intent")
-    public_path.unlink()
-    original_write = identity_module._write_key_file_atomic
-    original_replace = identity_module.os.replace
-
-    def failing_write(path: Path, text: str, mode: int) -> None:
-        if (step, path) in {("intent", intent), ("fresh_public", public_path)}:
-            raise OSError("injected")
-        original_write(path, text, mode)
-
-    def failing_replace(source: object, destination: object) -> None:
-        if step == "replace" and destination == seed_path:
-            raise OSError("injected")
-        original_replace(source, destination)  # type: ignore[arg-type]
-
-    with monkeypatch.context() as patch:
-        patch.setattr(identity_module, "_write_key_file_atomic", failing_write)
-        patch.setattr(identity_module.os, "replace", failing_replace)
-        with pytest.raises(OSError, match="injected"):
-            rekey_identity("alice", algorithm="ed25519")
-    fresh = _key("alice")
-    # Until the public key is published, the intent records the fresh key that took over the seed.
-    assert intent.exists() is (step != "intent")
-    assert (fresh != old) is (step == "fresh_public")
-    report = rekey_identity("alice", algorithm="ed25519")
-    assert report["finished_interrupted"] is (step == "fresh_public")
-    if step == "fresh_public":
-        assert _key("alice") == fresh
-    _assert_rekeyed(old)
-    assert not os.path.lexists(identity_key_paths("alice-ed25519-2")[0])
+    public_path = _seed_path("alice").with_suffix(".pub")
+    public_path.write_text("ed25519:" + base64.b64encode(bytes(32)).decode("ascii") + "\n")
+    # A pair whose public key does not match its name is an orphan: named, and skipped by a non-signing scan.
+    with caplog.at_level(logging.WARNING, logger="httk.core.identity"):
+        assert local_public_keys() == [_key("bob").public_key.text]
+    assert "does not match the fingerprint in its name" in caplog.text
