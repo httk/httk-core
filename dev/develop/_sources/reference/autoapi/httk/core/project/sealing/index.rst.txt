@@ -1,0 +1,842 @@
+httk.core.project.sealing
+=========================
+
+.. py:module:: httk.core.project.sealing
+
+.. autoapi-nested-parse::
+
+   Write, read, sign, and verify project seal documents.
+
+   A *seal* is a signed statement of what a subject contained at one moment. A
+   project seal records the project's loose files and, for every registered member,
+   the digest of that member's own seal, so a project seal transitively pins whole
+   member subtrees without re-hashing them: a change to any covered byte becomes a
+   discrepancy the moment the seal is verified.
+
+   The signature is over a domain-separated digest of the document body, exactly as
+   a signed project manifest is signed, so a digest signed as a seal can never be
+   replayed as anything else. Verification answers the two independent questions a
+   signature always raises separately — does the seal still describe this subject,
+   and was it made by a key this project trusts — and reports both.
+
+   Two seal versions exist. Version 1 digests its body with SHA-256, keeps its
+   signature list outside the body, and is signed with Ed25519 only; its API
+   (:func:`build_seal_body`, :func:`sign_seal_body`, :func:`verify_signed_body`
+   and :attr:`Seal.body_sha256` with their default arguments) is frozen, byte for
+   byte, for released callers. Version 2 binds its ``signers`` (role and full key
+   text, in signature order) into the body, records a SHAKE256 ``body_shake256``
+   and per-file ``shake256`` digests, pins member seals by ``seal_shake256`` too,
+   and is signed by any supported algorithm. New writers pass
+   ``format_version=2``; core's own project seal is always version 2.
+
+   A seal file may also carry signature layers (:mod:`httk.core.project.layers`)
+   that countersign it without changing a byte of it; ``httk project upgrade``
+   adds the current signatures to an older seal that way, so no seal is ever
+   rebuilt. The frozen readers (:func:`read_seal`, :func:`parse_seal`,
+   :func:`verify_seal` and :func:`verify_signed_body`) refuse a layered file and
+   never unwrap it; :func:`read_layered_seal` and :func:`verify_layered_seal` read
+   and verify one layer-aware, and :func:`verify_project` accepts a layered
+   project seal. :func:`release_authorities` is the one rule deciding whose
+   signature on a release record counts against a (layered) seal.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   httk.core.project.sealing.UNVERIFIABLE
+   httk.core.project.sealing.MAX_SEAL_BYTES
+   httk.core.project.sealing.VALID_TRUSTED
+   httk.core.project.sealing.VALID_UNKNOWN_KEY
+   httk.core.project.sealing.INVALID
+   httk.core.project.sealing.SealKey
+
+
+Exceptions
+----------
+
+.. autoapisummary::
+
+   httk.core.project.sealing.SealError
+   httk.core.project.sealing.SealSignerError
+   httk.core.project.sealing.SealSelectorError
+   httk.core.project.sealing.SealedError
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   httk.core.project.sealing.SealKeys
+   httk.core.project.sealing.Discrepancy
+   httk.core.project.sealing.Seal
+   httk.core.project.sealing.SealVerification
+   httk.core.project.sealing.LayeredSeal
+   httk.core.project.sealing.SealReport
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   httk.core.project.sealing.project_seal_path
+   httk.core.project.sealing.is_project_sealed
+   httk.core.project.sealing.normalize_seal_key_refs
+   httk.core.project.sealing.signing_key
+   httk.core.project.sealing.resolve_signing_keys
+   httk.core.project.sealing.check_signing_keys
+   httk.core.project.sealing.resolve_seal_keys
+   httk.core.project.sealing.default_project_keys
+   httk.core.project.sealing.seal_signers
+   httk.core.project.sealing.build_seal_body
+   httk.core.project.sealing.sign_seal_body
+   httk.core.project.sealing.write_seal
+   httk.core.project.sealing.parse_seal
+   httk.core.project.sealing.read_seal
+   httk.core.project.sealing.parse_layered_seal
+   httk.core.project.sealing.read_layered_seal
+   httk.core.project.sealing.normalize_trusted_keys
+   httk.core.project.sealing.verify_signed_body
+   httk.core.project.sealing.verify_seal_body
+   httk.core.project.sealing.verify_seal
+   httk.core.project.sealing.verify_layered_seal
+   httk.core.project.sealing.diff_records
+   httk.core.project.sealing.seal_project
+   httk.core.project.sealing.unseal_project
+   httk.core.project.sealing.verify_project
+   httk.core.project.sealing.release_authorities
+
+
+Module Contents
+---------------
+
+.. py:data:: UNVERIFIABLE
+   :value: 'unverifiable'
+
+
+.. py:data:: MAX_SEAL_BYTES
+   :value: 33554432
+
+
+.. py:data:: VALID_TRUSTED
+   :value: 'valid_trusted'
+
+
+.. py:data:: VALID_UNKNOWN_KEY
+   :value: 'valid_unknown_key'
+
+
+.. py:data:: INVALID
+   :value: 'invalid'
+
+
+.. py:data:: SealKey
+
+.. py:exception:: SealError
+
+   Bases: :py:obj:`RuntimeError`
+
+
+   A seal cannot be written or verified.
+
+   This is the *cannot proceed* failure: no signing key is available, or a
+   member a project seal must cover is itself unsealed or has no handler. It
+   never means an action was refused because something was already sealed; that
+   is :class:`SealedError`.
+
+
+.. py:exception:: SealSignerError
+
+   Bases: :py:obj:`SealError`
+
+
+   A seal-key ref names a signer that exists, or was named explicitly, but cannot sign.
+
+   :func:`resolve_signing_keys` never narrows the signers silently: the
+   signing request fails with this error when an explicit ref
+   (``identity:<selector>`` or a seed file) is unavailable or cannot sign,
+   when any ref resolves to a key whose algorithm this installation cannot
+   sign with, when a key is designated twice (a project key signing as an
+   identity, say) or a project-role key is no longer the project's pin, and
+   when the ``project`` or ``identity`` role has a key that cannot sign (a
+   refused project seed, a dangling default-key pointer). A role with no key
+   at all here — no project, no project seed on this machine, no configured
+   identity — is a missing role, as released. Callers that seal on a
+   best-effort basis (a manager sealing a succeeded job) may catch it and
+   leave the signer out, with a WARNING; every other caller lets it fail.
+
+
+.. py:exception:: SealSelectorError
+
+   Bases: :py:obj:`SealSignerError`
+
+
+   An explicit identity key selector in a seal-key ref cannot sign.
+
+   It is malformed, names no configured identity or no key, selects several
+   keys, or selects a verify-only, ambiguous or incomplete key. An explicit
+   selector never narrows the signers silently: the signing request fails.
+
+
+.. py:exception:: SealedError
+
+   Bases: :py:obj:`RuntimeError`
+
+
+   An action was refused because the subject, or its enclosure, is sealed.
+
+   Changing a project's members while the project is sealed is refused rather
+   than silently allowed: a seal a project commits to must not change beneath
+   it.
+
+
+.. py:class:: SealKeys
+
+   The signing keys resolved for one seal, and the roles that were missing.
+
+   :param keys: The available signing keys, in the order their refs resolved.
+   :param missing_roles: The roles requested but which could not be resolved.
+
+
+   .. py:attribute:: keys
+      :type:  tuple[SealKey, ...]
+
+
+   .. py:attribute:: missing_roles
+      :type:  tuple[str, ...]
+
+
+.. py:class:: Discrepancy
+
+   One way a sealed subject no longer matches its seal.
+
+   :param path: The record path or member relpath that disagrees.
+   :param kind: The disagreement: ``missing``, ``extra``, ``mismatch``,
+       ``unsealed`` (present but not recorded), or ``missing_job`` (recorded but
+       absent).
+
+
+   .. py:attribute:: path
+      :type:  str
+
+
+   .. py:attribute:: kind
+      :type:  str
+
+
+.. py:class:: Seal
+
+   One parsed seal document.
+
+   :param kind: The sealed level (``project`` for a project seal).
+   :param subject: The identifiers of the sealed subject.
+   :param created_at: When the seal was written.
+   :param records: The recorded contents of the sealed subject.
+   :param body_sha256: The recorded digest of a version 1 signed body; empty for version 2.
+   :param signatures: The detached signatures over the body digest.
+   :param body_bytes: The canonical bytes the recorded digest is taken over.
+   :param path: Where the seal was read from.
+   :param format_version: The seal's format version.
+   :param body_shake256: The recorded digest of a version 2 signed body; empty for version 1.
+   :param signers: The signers a version 2 body binds, ``{role, key}`` in signature order.
+   :param file_sha256: The SHA-256 of the exact bytes the seal was parsed from, when known.
+
+
+   .. py:attribute:: kind
+      :type:  str
+
+
+   .. py:attribute:: subject
+      :type:  dict[str, object]
+
+
+   .. py:attribute:: created_at
+      :type:  str
+
+
+   .. py:attribute:: records
+      :type:  tuple[dict[str, object], ...]
+
+
+   .. py:attribute:: body_sha256
+      :type:  str
+
+
+   .. py:attribute:: signatures
+      :type:  tuple[dict[str, object], ...]
+
+
+   .. py:attribute:: body_bytes
+      :type:  bytes
+
+
+   .. py:attribute:: path
+      :type:  pathlib.Path
+
+
+   .. py:attribute:: format_version
+      :type:  int
+      :value: 1
+
+
+
+   .. py:attribute:: body_shake256
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: signers
+      :type:  tuple[dict[str, object], ...]
+      :value: ()
+
+
+
+   .. py:attribute:: file_sha256
+      :type:  str
+      :value: ''
+
+
+
+   .. py:property:: body_digest
+      :type: str
+
+
+      The recorded body digest of this seal's version, ``body_sha256`` or ``body_shake256``.
+
+
+.. py:class:: SealVerification
+
+   What verifying one seal established.
+
+   :param valid: Whether the seal describes its subject and its signatures verified.
+   :param verdict: One of ``VALID_TRUSTED``, ``VALID_UNKNOWN_KEY``,
+       ``UNVERIFIABLE`` (the digests are good, but a signature's algorithm
+       cannot be checked here; never valid), or ``INVALID``.
+   :param reason: A human-readable explanation of the verdict.
+   :param signers: The fingerprints of the signatures that verified.
+   :param missing_signers: The expected roles that the seal did not carry.
+   :param discrepancies: How the subject diverges from the seal, if at all.
+   :param signer_algorithms: The algorithm of each verified signature, parallel to *signers*.
+   :param layered: The base and per-layer results of a seal that carries signature layers, else ``None``.
+
+
+   .. py:attribute:: valid
+      :type:  bool
+
+
+   .. py:attribute:: verdict
+      :type:  str
+
+
+   .. py:attribute:: reason
+      :type:  str
+
+
+   .. py:attribute:: signers
+      :type:  tuple[str, ...]
+
+
+   .. py:attribute:: missing_signers
+      :type:  tuple[str, ...]
+
+
+   .. py:attribute:: discrepancies
+      :type:  tuple[Discrepancy, ...]
+
+
+   .. py:attribute:: signer_algorithms
+      :type:  tuple[str, ...]
+      :value: ()
+
+
+
+   .. py:attribute:: layered
+      :type:  httk.core.project.layers.LayeredVerification | None
+      :value: None
+
+
+
+   .. py:method:: as_entry(level, subject)
+
+      Return this verdict as one whole-tree report entry.
+
+      :param level: The subject level this verdict is for.
+      :param subject: The subject identifier this verdict is for.
+      :return: The JSON-compatible report entry; a layered seal's also carries ``base`` and ``layers``.
+
+
+
+.. py:class:: LayeredSeal
+
+   One seal file read layer-aware: the signature layers over its base, and the seal its base holds.
+
+   It is one byte representation: :attr:`seal` is parsed from the document's
+   base bytes when the object is made, so the seal and the bytes the layers
+   countersign can never disagree.
+
+   :param document: The base bytes and the signature layers; a plain seal has no layers.
+   :param path: Where the file was read from, for messages and :attr:`Seal.path`.
+
+
+   .. py:attribute:: document
+      :type:  httk.core.project.layers.LayeredDocument
+
+
+   .. py:attribute:: path
+      :type:  pathlib.Path
+
+
+   .. py:attribute:: seal
+      :type:  Seal
+
+
+.. py:class:: SealReport
+
+   The verdicts of verifying a seal and, when deep, every seal below it.
+
+   :param entries: A flat sequence of report-entry mappings, parent before
+       child, each in the shape :meth:`SealVerification.as_entry` produces.
+   :param ok: Whether every entry is valid and at least one entry exists.
+
+
+   .. py:attribute:: entries
+      :type:  tuple[dict[str, object], ...]
+
+
+   .. py:attribute:: ok
+      :type:  bool
+
+
+.. py:function:: project_seal_path(project_root)
+
+   Return where one project's seal lives.
+
+   :param project_root: The project root whose seal path to build.
+   :return: The project seal path.
+
+
+.. py:function:: is_project_sealed(project_root)
+
+   Return whether one project carries a seal.
+
+   :param project_root: The project root to check.
+   :return: Whether the project seal file exists.
+
+
+.. py:function:: normalize_seal_key_refs(refs)
+
+   Return seal-key refs in the form to persist (``seal.keys``, ``seal_keys``).
+
+   Every writer of a persisted ref list calls this before writing: an
+   ``identity:SHORT#ALGORITHM`` or ``identity:SHORT#sha256:PREFIX`` ref
+   becomes ``identity:SHORT#sha256:<full fingerprint>``, so a key added to
+   the ring later never changes what it names; ``identity:SHORT`` keeps
+   following the identity's default key, and every other ref is unchanged.
+
+   :param refs: The refs to normalize.
+   :return: The normalized refs, in order.
+   :raises SealSelectorError: If an identity ref is malformed or selects no key or several.
+
+
+.. py:function:: signing_key(key)
+
+   Return the :class:`~httk.core.crypto.PrivateKey` of one :data:`SealKey` key.
+
+   :param key: A raw 32-byte Ed25519 seed or a private key.
+   :return: The private key.
+   :raises ValueError: If *key* is a malformed seed.
+
+
+.. py:function:: resolve_signing_keys(refs, *, project_root)
+
+   Resolve seal-key refs to the signing keys that are actually available, of any algorithm.
+
+   A ref is ``project`` (the project's own signing seed, discovered from
+   *project_root*), ``identity`` (the default operator identity's default
+   key), ``identity:<selector>`` (``SHORT``, ``SHORT#ALGORITHM`` or
+   ``SHORT#sha256:HEX``, resolved by
+   :func:`~httk.core.identity.resolve_identity_key`), or the path of a seed
+   file. An Ed25519 key resolves to its raw 32-byte seed, a key of another
+   algorithm to a :class:`~httk.core.crypto.PrivateKey`;
+   :func:`~httk.core.project.sealing.signing_key` turns either into a private
+   key. A ``project`` or ``identity`` role with no key here (no project, no
+   seed of its pin on this machine, no configured identity or a verify-only
+   default key) is a missing role, as released; every other failure is a
+   :class:`SealSignerError` and fails the request rather than narrowing its
+   signers (see there). This is the algorithm-agile resolver;
+   :func:`resolve_seal_keys` keeps its released Ed25519-only contract.
+
+   :param refs: The key refs to resolve, in order.
+   :param project_root: The tree the ``project`` ref is discovered from.
+   :return: The resolved keys and the roles that could not be resolved.
+   :raises SealSelectorError: If an explicit identity selector cannot sign.
+   :raises SealSignerError: If an explicit seed-file ref does not resolve, a key cannot sign with this
+       installation's backends, a role's present key cannot sign, or in a project a key is designated twice or a
+       project-role key is not the pin: one fingerprint-based check refuses that for every signature in a project.
+   :raises SealError: If no key at all could be resolved.
+
+
+.. py:function:: check_signing_keys(keys, *, project_root)
+
+   Check resolved signing keys against the project of *project_root*, immediately before they sign.
+
+   :func:`resolve_signing_keys` runs this check as it resolves; a caller
+   that holds resolved keys for a while — or was handed them — runs it again
+   right before it publishes what they signed, once with all of them:
+   ``project.json`` and the key rings are read once per call. A project-role
+   key must still be the project's pin (a rekey or revocation since then
+   refuses; a project that records a ``key_history`` but lost its pin signs
+   as the project not at all), and no key may be designated twice (a key of
+   the project's lineage signing as an identity or seed file, the project key
+   held by an identity's ring, an identity or seed-file key two rings hold).
+   Outside a project only an identity-role key two rings hold is refused, as
+   at its resolution; below an httk v1 project (which has no key lineage) the
+   keys are checked as outside a project.
+
+   :param keys: The signing keys, each a ``(role, key)`` pair.
+   :param project_root: The tree whose nearest project the keys sign in.
+   :raises SealSignerError: If a key is refused.
+
+
+.. py:function:: resolve_seal_keys(refs, *, project_root)
+
+   Resolve seal-key refs to available Ed25519 seeds, as released callers expect.
+
+   The refs are the released ones — ``project``, ``identity``,
+   ``identity:<short>`` and seed files, with ``identity:<short>`` the
+   identity's default key — and an unavailable ref, a key selector included,
+   is skipped as it was released, but every resolved key is the raw 32-byte seed of
+   an Ed25519 key: the contract of the callers released before other
+   algorithms existed, which use each key as Ed25519 bytes. A ref that
+   resolves to a key of another algorithm is never dropped silently — that
+   would remove a signer — but refused, also inside a list that resolves
+   Ed25519 keys too, naming the remedy: upgrade the calling distribution,
+   which needs :func:`resolve_signing_keys`.
+
+   :param refs: The key refs to resolve, in order.
+   :param project_root: The tree the ``project`` ref is discovered from.
+   :return: The resolved Ed25519 seeds and the roles that could not be resolved.
+   :raises SealError: If a ref resolves to a key of another algorithm, or no key at all could be resolved.
+
+
+.. py:function:: default_project_keys(root, refs = None)
+
+   Resolve a project's signing keys from its ``seal_keys`` member or *refs*.
+
+   The keys may be of any algorithm, as :func:`resolve_signing_keys` resolves them.
+
+   :param root: The project root whose ``seal_keys`` member is read.
+   :param refs: Key refs to use instead of the project member, when given.
+   :return: The resolved signing keys and the roles that could not be resolved.
+   :raises SealError: If the member is malformed or no key resolves.
+
+
+.. py:function:: seal_signers(keys)
+
+   Return the ``signers`` a version 2 body binds for *keys*: ``{role, key}`` in order.
+
+   :param keys: The signing keys, each a ``(role, key)`` pair.
+   :return: The signer entries, each key as its full canonical text.
+
+
+.. py:function:: build_seal_body(kind, subject, records, *, format_version = _FORMAT_VERSION, keys = ())
+
+   Assemble the signed body of one seal document.
+
+   The returned mapping is the exact, canonical body a signature is taken over
+   — its ``created_at`` is stamped now — so a caller signs and writes it with
+   :func:`sign_seal_body` and :func:`write_seal`. The default is the frozen
+   version 1 body; ``format_version=2`` binds the signers of *keys* into the
+   body.
+
+   :param kind: The sealed level, such as ``project`` or a member kind.
+   :param subject: The identifiers of the sealed subject.
+   :param records: The recorded contents of the sealed subject.
+   :param format_version: The seal version to build, 1 or 2.
+   :param keys: The keys that will sign a version 2 body, in signature order.
+   :return: The unsigned seal body.
+   :raises ValueError: If the version is unsupported (``True`` and ``1.0`` are), or *keys* is given for version 1.
+
+
+.. py:function:: sign_seal_body(body, keys, *, format_version = _FORMAT_VERSION)
+
+   Digest a seal body and produce one detached signature per key.
+
+   Version 1 (the default, frozen for released callers) signs
+   ``"httk-seal-v1\0" || sha256(...)`` with Ed25519 seeds; a key of another
+   algorithm is skipped with a WARNING, never an error, so an older caller
+   never fails for key reasons — except an id-ledger segment
+   (kind ``httk-idledger-segment``), which is never left without a
+   signature, because a ledger committed unsigned could not be reopened.
+   Version 2 signs
+   ``"httk-seal-v2\0" || body_shake256`` with any algorithm, and the body's
+   ``signers`` must be exactly the signers of *keys*.
+
+   :param body: The seal body, from :func:`build_seal_body` for seals.
+   :param keys: The signing keys, each a ``(role, key)`` pair.
+   :param format_version: The signature version, 1 or 2.
+   :return: The hex body digest (``body_sha256`` or ``body_shake256``) and the detached signatures.
+   :raises ValueError: If *format_version* is unsupported (``True`` and ``1.0`` are), or a version 2 body does not
+       bind exactly the signers of *keys*.
+   :raises SealError: If keys were given for a version 1 id-ledger segment, but none of them could sign it.
+
+
+.. py:function:: write_seal(path, body, keys)
+
+   Sign a seal body and write the seal document atomically.
+
+   The body's own ``format_version`` selects how it is signed and whether the
+   digest is recorded as ``body_sha256`` (version 1) or ``body_shake256``
+   (version 2).
+
+   :param path: Where to write the seal document.
+   :param body: The seal body from :func:`build_seal_body`.
+   :param keys: The signing keys, each a ``(role, key)`` pair.
+   :return: The written seal path.
+   :raises SealError: If no signing key is available, none of *keys* can sign a version 1 body, or the seal would
+       be larger than :data:`~httk.core.project.sealing.MAX_SEAL_BYTES`, the one limit every seal reader applies.
+   :raises ValueError: If the body's version is not one this httk writes.
+
+
+.. py:function:: parse_seal(data, *, location)
+
+   Parse and structurally validate the bytes of one seal document.
+
+   The reader dispatches on ``format`` and ``format_version``; a version this
+   httk does not read is refused with the standard version message.
+
+   :param data: The seal document's bytes.
+   :param location: Where the bytes came from, for messages and :attr:`Seal.path`.
+   :return: The parsed seal.
+   :raises ValueError: If the bytes are not a valid seal document of a supported version, or are a layered
+       file, which this frozen reader never unwraps (:func:`parse_layered_seal` reads one).
+
+
+.. py:function:: read_seal(path)
+
+   Read and structurally validate one seal document.
+
+   :param path: The seal file to read.
+   :return: The parsed seal.
+   :raises ValueError: If the file is not a valid seal document of a supported version, or is a layered file,
+       which this frozen reader never unwraps (:func:`read_layered_seal` reads one).
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: parse_layered_seal(data, *, location, max_base_bytes = MAX_SEAL_BYTES)
+
+   Parse the bytes of one seal file, plain or layered, layer-aware.
+
+   :param data: The seal file's bytes.
+   :param location: Where the bytes came from, for messages and :attr:`Seal.path`.
+   :param max_base_bytes: The largest seal its kind accepts (:data:`~httk.core.project.sealing.MAX_SEAL_BYTES` by default), or ``None`` for
+       no limit.
+   :return: The seal its base holds and the layered document.
+   :raises LayeredError: If the file is layered but its framing, a layer or its base is invalid, or a bound is
+       exceeded.
+   :raises ValueError: If a plain file is not a valid seal document of a supported version.
+
+
+.. py:function:: read_layered_seal(path, *, max_base_bytes = MAX_SEAL_BYTES)
+
+   Read one seal file, plain or layered, layer-aware and within its bounds.
+
+   :param path: The seal file to read.
+   :param max_base_bytes: The largest seal its kind accepts (:data:`~httk.core.project.sealing.MAX_SEAL_BYTES` by default), or ``None`` for
+       no limit.
+   :return: The seal its base holds and the layered document.
+   :raises LayeredError: If the file is layered but its framing, a layer or its base is invalid, or a bound is
+       exceeded.
+   :raises ValueError: If a plain file is not a valid seal document of a supported version.
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: normalize_trusted_keys(trusted_keys)
+
+   Return trust anchors as canonical keys and fingerprints, skipping junk.
+
+   :param trusted_keys: Trust anchors as ``<algorithm>:`` keys or ``sha256:`` fingerprints.
+   :return: The canonical keys and fingerprints, with unparseable entries dropped.
+
+
+.. py:function:: verify_signed_body(body_bytes, body_sha256, signatures, *, trusted_keys = (), expected_roles = (), format_version = _FORMAT_VERSION, accepted_algorithms = None)
+
+   Verify one signed body's digest and signatures, and classify the signers.
+
+   This is the signature core shared by :func:`verify_seal` and any other
+   caller signing a body with :func:`sign_seal_body`: the recorded digest must
+   match the canonical ``body_bytes``, the signatures must verify, and the body
+   is trusted when a verifying signer is a pinned key or fingerprint whose
+   algorithm *accepted_algorithms* (when given) accepts.
+
+   Version 1 (the default, frozen) needs at least one signature, accepts
+   Ed25519 signatures only, and any signature that does not verify makes the
+   body invalid. Version 2 reads the ``signers`` bound into the body: every
+   signer needs exactly one signature at its own position, all of them must
+   verify, and nothing else may be listed; a signature whose algorithm this
+   installation cannot check makes the verdict ``UNVERIFIABLE``.
+
+   :param body_bytes: The canonical bytes the recorded digest is taken over.
+   :param body_sha256: The recorded hex digest of the signed body (``body_shake256`` for version 2).
+   :param signatures: The detached signatures over the body digest.
+   :param trusted_keys: Trust anchors as ``<algorithm>:`` keys or ``sha256:`` fingerprints.
+   :param expected_roles: Signing roles the body is expected to carry.
+   :param format_version: The signature version, 1 or 2.
+   :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+   :return: The signature verdict.
+   :raises ValueError: If *format_version* is not a version this httk reads.
+
+
+.. py:function:: verify_seal_body(seal, *, trusted_keys = (), expected_roles = (), accepted_algorithms = None)
+
+   Verify one parsed seal's body digest and signatures, by the seal's own version.
+
+   :param seal: The parsed seal.
+   :param trusted_keys: Trust anchors as ``<algorithm>:`` keys or ``sha256:`` fingerprints.
+   :param expected_roles: Signing roles the seal is expected to carry.
+   :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+   :return: The signature verdict.
+
+
+.. py:function:: verify_seal(path, *, trusted_keys = (), expected_roles = (), accepted_algorithms = None)
+
+   Verify one seal's body digest and signatures, and classify the signers.
+
+   This checks the seal against itself, not against the subject: the
+   signatures must verify, and the seal is trusted when a verifying signer is
+   a pinned key or fingerprint of an accepted algorithm. Subject-level checks
+   are done by :func:`verify_project`.
+
+   :param path: The seal file to verify.
+   :param trusted_keys: Trust anchors as ``<algorithm>:`` keys or ``sha256:`` fingerprints.
+   :param expected_roles: Signing roles the seal is expected to carry.
+   :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+   :return: The signature verdict.
+   :raises ValueError: If the file is not a valid seal document.
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: verify_layered_seal(seal, *, trusted_keys = (), expected_roles = (), accepted_algorithms = None, max_base_bytes = MAX_SEAL_BYTES)
+
+   Verify one seal and its signature layers at signature level, of any seal kind and version.
+
+   The base seal verifies as :func:`~httk.core.project.sealing.verify_seal_body` verifies it, and the
+   layers as :func:`~httk.core.project.layers.verify_layered` verifies them:
+   the seal is ``valid_trusted`` when any checkable signature, in the base or
+   a layer, is trusted under *trusted_keys* and *accepted_algorithms*, and
+   ``unverifiable`` only when it is not otherwise trusted. A layered seal's
+   verdict carries the base and per-layer results in
+   :attr:`SealVerification.layered`; a file whose layered framing is invalid
+   is ``invalid``. Subject-level checks are done by :func:`verify_project`.
+
+   :param seal: A seal read with :func:`read_layered_seal`, or the path of a seal file.
+   :param trusted_keys: Trust anchors as ``<algorithm>:`` keys or ``sha256:`` fingerprints.
+   :param expected_roles: Signing roles the base seal is expected to carry.
+   :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+   :param max_base_bytes: The largest seal its kind accepts when reading a path (:data:`~httk.core.project.sealing.MAX_SEAL_BYTES` by
+       default), or ``None`` for no limit.
+   :return: The overall signature verdict.
+   :raises ValueError: If a plain file is not a valid seal document.
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: diff_records(recorded, actual)
+
+   Diff two path-keyed record lists into discrepancies.
+
+   :param recorded: The records a seal recorded.
+   :param actual: The records the tree holds now.
+   :return: The per-path discrepancies, sorted by path.
+
+
+.. py:function:: seal_project(project_root, *, keys = None)
+
+   Seal a project's loose files and every member's seal digests as a version 2 seal.
+
+   Every registered member must already be sealed, and every member kind must
+   have a registered handler that names its seal file (``seal_file``);
+   otherwise the project cannot be sealed.
+
+   :param project_root: The project root to seal.
+   :param keys: The signing keys, or ``None`` to use the project default.
+   :return: The project seal path.
+   :raises SealSignerError: If a signer is designated twice (a project key signing as an identity, say), or a
+       project-role key is not the project's pin when the seal is written.
+   :raises SealError: If a member is unsealed, a kind has no (recent enough) handler, no key resolves, or the seal
+       would be larger than :data:`~httk.core.project.sealing.MAX_SEAL_BYTES`.
+
+
+.. py:function:: unseal_project(project_root)
+
+   Remove a project's seal.
+
+   :param project_root: The project root to unseal.
+
+
+.. py:function:: verify_project(project_root, *, trusted_keys = (), deep = True)
+
+   Verify a project's seal and, when deep, every member seal it references.
+
+   The project seal may carry signature layers, verified as
+   :func:`verify_layered_seal` verifies them; member seals are bound by the
+   digests of their base bytes. The seal must be a project seal whose subject names exactly this project
+   (the ``project_id`` of ``project.json``), with unique, well-formed records
+   whose members keep their recorded kind and identifier. Signers count as
+   trusted only when their algorithm is among the project's
+   ``accepted_signature_algorithms`` (when set); anchors of other
+   algorithms are not handed to the member handlers either, and while the
+   policy restricts anything a ``sha256:`` fingerprint anchor reaches them
+   only when it names a key-text anchor or a local identity key of an
+   accepted algorithm. A key the project has revoked is never an anchor.
+
+   :param project_root: The project root to verify.
+   :param trusted_keys: Trust anchors to classify the signers against.
+   :param deep: Whether to delegate to each member handler's own verification.
+   :return: The flat report of every verdict, with an overall ``ok``.
+
+
+.. py:function:: release_authorities(seal, *, trusted_keys = (), accepted_algorithms = None, revoked_keys = ())
+
+   Return the keys whose signature on a release record counts against *seal*; ``None`` when it is unsigned.
+
+   This is the one rule shared by verification, input moves and collection.
+   The *base candidates* are the keys bound into a version 2 seal's
+   ``signers``, or the keys of a version 1 seal's signatures; a key is
+   *trusted* when *trusted_keys* anchors it (by key text or ``sha256:``
+   fingerprint) and *accepted_algorithms* (when given) accepts its algorithm.
+
+   - When the seal is ``valid_trusted`` (:func:`verify_layered_seal`), the
+     trusted signers authorize: the trusted base candidates and every layer
+     signer whose layer signature verified and that is trusted. A base signer
+     the policy excludes therefore never excuses a missing file of a seal
+     trusted through a layer.
+   - Otherwise only the base authorizes, exactly as before layers existed: its
+     trusted candidates when there are any, else every base candidate (a
+     signer whose key text this httk cannot read stays a candidate by its
+     exact text). A layer signer never authorizes then, so a layer appended
+     to an untrusted seal cannot excuse anything.
+
+   A seal whose base is unsigned returns ``None`` whatever layers it carries:
+   a layer adds no claims, so it never makes an unsigned seal authorize (and
+   no httk writer layers an unsigned base). A seal that does not verify (its
+   base, or any layer) authorizes nothing. A release record carrying layers
+   follows the same rule: one of its
+   signatures counts when it verified and its key is among the returned ones,
+   whether it is in the record's base or in one of its layers. A key in
+   *revoked_keys* never authorizes, in any of these cases: a revoked project
+   key is neither an anchor nor, for an untrusted seal, a base candidate.
+
+   :param seal: The seal, read with :func:`read_layered_seal`.
+   :param trusted_keys: Trust anchors as ``<algorithm>:`` keys or ``sha256:`` fingerprints.
+   :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+   :param revoked_keys: Keys that never authorize, as key texts or ``sha256:`` fingerprints (a project's
+       revoked keys, :func:`~httk.core.project.anchor.revoked_project_keys`).
+   :return: The canonical (or, for keys this httk cannot read, verbatim) key texts that authorize, or ``None``
+       when the base seal carries no signature, layers or not.
+
+
