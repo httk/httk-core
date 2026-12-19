@@ -10,7 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from httk.core.digests import content_sha256_file, sha256_file, tree_digest
+from httk.core import digests
+from httk.core.digests import content_sha256_file, file_digests, sha256_file, shake256_hex, tree_digest
+from httk.core.records import file_records
 
 
 def _write_tree(root: Path) -> None:
@@ -161,3 +163,56 @@ def test_content_sha256_file_refuses_special_files(tmp_path: Path) -> None:
     os.mkfifo(tmp_path / "x.zst")
     with pytest.raises(ValueError, match="not a regular file"):
         content_sha256_file(tmp_path / "x.zst")
+
+
+def test_shake256_hex_is_64_bytes() -> None:
+    assert shake256_hex(b"abc") == hashlib.shake_256(b"abc").hexdigest(64)
+    assert len(shake256_hex(b"")) == 128
+
+
+@pytest.mark.parametrize("size", [0, 1, 1024 * 1024 + 7, 8 * 1024 * 1024, 8 * 1024 * 1024 + 4 * 1024 * 1024 + 3])
+def test_file_digests_match_hashlib_on_both_paths(tmp_path: Path, size: int) -> None:
+    data = (bytes(range(256)) * (size // 256 + 1))[:size]
+    path = tmp_path / "data"
+    path.write_bytes(data)
+    assert file_digests(path) == (hashlib.sha256(data).hexdigest(), hashlib.shake_256(data).hexdigest(64))
+    assert file_digests(path)[0] == sha256_file(path)
+
+
+def test_file_digests_threaded_path_is_taken_for_large_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pools: list[int] = []
+    original = digests.ThreadPoolExecutor
+
+    def counting(max_workers: int) -> object:
+        pools.append(max_workers)
+        return original(max_workers=max_workers)
+
+    monkeypatch.setattr(digests, "ThreadPoolExecutor", counting)
+    small, large = tmp_path / "small", tmp_path / "large"
+    small.write_bytes(b"x" * (8 * 1024 * 1024 - 1))
+    large.write_bytes(b"x" * (8 * 1024 * 1024))
+    file_digests(small)
+    assert pools == []
+    file_digests(large)
+    assert pools == [1]
+
+
+def test_file_digests_refuse_special_files(tmp_path: Path) -> None:
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("os.mkfifo is unavailable")
+    os.mkfifo(tmp_path / "fifo")
+    with pytest.raises(ValueError, match="not a regular file"):
+        file_digests(tmp_path / "fifo")
+    with pytest.raises(IsADirectoryError):
+        file_digests(tmp_path)
+
+
+def test_file_records_carry_shake256_only_on_request(tmp_path: Path) -> None:
+    (tmp_path / "a").write_bytes(b"alpha")
+    plain = file_records(tmp_path)
+    assert plain == [
+        {"path": "a", "type": "file", "size": 5, "sha256": hashlib.sha256(b"alpha").hexdigest(), "executable": False}
+    ]
+    assert list(plain[0]) == ["path", "type", "size", "sha256", "executable"]
+    both = file_records(tmp_path, shake256=True)
+    assert both == [{**plain[0], "shake256": hashlib.shake_256(b"alpha").hexdigest(64)}]

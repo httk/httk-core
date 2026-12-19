@@ -1,6 +1,7 @@
 """Tests for signed project redistribution exports."""
 
 import base64
+import hashlib
 import json
 import zipfile
 from pathlib import Path
@@ -29,7 +30,8 @@ def test_export_round_trip_excludes_private_key_and_is_reproducible(tmp_path: Pa
     project = tmp_path / "project"
     first = tmp_path / "first.zip"
     second = tmp_path / "second.zip"
-    initialize_project(project, name="exported")
+    # Ed25519 signatures are deterministic, so the export is byte-reproducible; composite ones are randomized.
+    initialize_project(project, name="exported", algorithm="ed25519")
     (project / "raw.txt").write_text("raw\n", encoding="utf-8")
 
     export_project(first, project)
@@ -37,6 +39,8 @@ def test_export_round_trip_excludes_private_key_and_is_reproducible(tmp_path: Pa
     assert first.read_bytes() == second.read_bytes()
     report = verify_export(first)
     assert report["valid"] is True
+    assert report["format_version"] == 3 and report["algorithm"] == "ed25519"
+    assert report["verdict"] == "valid_unknown_key"
     assert report["status"] == "self-consistent but UNAUTHENTICATED (trust-on-first-use)"
     with zipfile.ZipFile(first) as archive:
         assert "project/httk_project/keys/project.seed" not in archive.namelist()
@@ -45,7 +49,7 @@ def test_export_round_trip_excludes_private_key_and_is_reproducible(tmp_path: Pa
 
 def test_private_key_suffixes_v1_paths_and_content_copies_are_blocked(tmp_path: Path) -> None:
     project = tmp_path / "project"
-    initialize_project(project, name="exported")
+    initialize_project(project, name="exported", algorithm="ed25519")
     seed = project / PROJECT_DIRECTORY / "keys" / "project.seed"
 
     (project / "UPPER.KEY").write_bytes(b"private")
@@ -104,11 +108,11 @@ def test_signature_must_match_pinned_key_and_expect_key_authenticates(tmp_path: 
     attacker_public = ed25519_public_key(attacker_seed)
     with zipfile.ZipFile(export) as archive:
         manifest = archive.read("export/manifest.json")
+        message = b"httk-export-v3\0" + hashlib.shake_256(manifest).digest(64)
         attacker_signature = json.dumps(
             {
-                "algorithm": "Ed25519",
-                "public_key": "ed25519:" + base64.b64encode(attacker_public).decode("ascii"),
-                "signature": base64.b64encode(ed25519_sign(attacker_seed, manifest)).decode("ascii"),
+                "key": "ed25519:" + base64.b64encode(attacker_public).decode("ascii"),
+                "signature": base64.b64encode(ed25519_sign(attacker_seed, message)).decode("ascii"),
             },
             separators=(",", ":"),
         ).encode("utf-8")

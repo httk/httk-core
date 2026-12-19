@@ -19,7 +19,6 @@ so its manifests and repair interoperate with core projects.
 
 import base64
 import configparser
-import hashlib
 import json
 import os
 import uuid
@@ -29,7 +28,15 @@ from pathlib import Path
 # Imported from the submodule rather than the ``httk.core`` package so this
 # module stays importable while ``httk.core`` itself is still initializing: a
 # workflow installation imports the project CLI during core's plugin discovery.
-from httk.core.crypto import ed25519_generate_seed, ed25519_public_key
+from httk.core.crypto import (
+    _PUBLIC_LENGTH,
+    ED25519,
+    SIGNATURE_ALGORITHMS,
+    PrivateKey,
+    PublicKey,
+    generate_private_key,
+)
+from httk.core.format_messages import unsupported_signature_algorithm_message
 
 from .._json import write_json_atomic
 
@@ -39,8 +46,10 @@ from .._json import write_json_atomic
 PROJECT_DIRECTORY = "httk_project"
 #: The versioned metadata document inside :data:`PROJECT_DIRECTORY`.
 PROJECT_FILE = "project.json"
-#: How a public key is written wherever project metadata records one.
+#: How an Ed25519 public key is written wherever project metadata records one.
 PUBLIC_KEY_PREFIX = "ed25519:"
+#: The ``project.json`` member listing the signature algorithms whose signers count as trusted.
+SIGNATURE_POLICY_MEMBER = "accepted_signature_algorithms"
 
 
 class LegacyProjectError(ValueError):
@@ -178,39 +187,55 @@ def write_project_section(
     return metadata
 
 
+def _public_key(value: str) -> PublicKey:
+    """Parse any accepted public-key spelling; Ed25519 keeps its historical, lenient parsing."""
+
+    text = value.strip()
+    if text.startswith(PUBLIC_KEY_PREFIX) or ":" not in text:
+        encoded = text.removeprefix(PUBLIC_KEY_PREFIX)
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+        except ValueError as exc:
+            raise ValueError(f"public key is not valid base64: {value!r}") from exc
+        if len(raw) != 32:
+            raise ValueError(f"public key is not a 32-byte Ed25519 key: {value!r}")
+        return PublicKey(ED25519, raw)
+    name = text.partition(":")[0]
+    if name not in SIGNATURE_ALGORITHMS:
+        raise ValueError(unsupported_signature_algorithm_message(name))
+    try:
+        return PublicKey.from_text(text)
+    except ValueError as exc:
+        raise ValueError(f"invalid {name} public key: {exc}") from exc
+
+
 def format_public_key(raw: bytes) -> str:
-    """Return the recorded representation of one raw Ed25519 public key.
+    """Return the recorded representation of one raw public key.
+
+    The raw lengths of the supported algorithms differ (32 bytes for Ed25519,
+    2649 for ``mldsa87-ed448-shake256``), so the algorithm follows from the
+    length; new code formats a :class:`httk.core.crypto.PublicKey` with ``.text``.
 
     :param raw: Raw public-key bytes to record.
     :return: Canonical prefixed public-key text.
-    :raises ValueError: If the key is not 32 bytes long.
+    :raises ValueError: If the key has no supported length or is invalid.
     """
 
-    if len(raw) != 32:
-        raise ValueError("an Ed25519 public key is 32 bytes")
-    return PUBLIC_KEY_PREFIX + base64.b64encode(raw).decode("ascii")
+    for name in SIGNATURE_ALGORITHMS:
+        if len(raw) == _PUBLIC_LENGTH[name]:
+            return PublicKey(name, bytes(raw)).text
+    raise ValueError("an Ed25519 public key is 32 bytes and an mldsa87-ed448-shake256 public key 2649 bytes")
 
 
 def parse_public_key(value: str) -> bytes:
-    """Decode a recorded public key, accepting the bare base64 spelling too.
+    """Decode a recorded public key, accepting the bare base64 Ed25519 spelling too.
 
     :param value: Public-key text to decode.
     :return: Raw public-key bytes.
     :raises ValueError: If the algorithm, encoding, or key length is invalid.
     """
 
-    text = value.strip()
-    if text.startswith(PUBLIC_KEY_PREFIX):
-        text = text[len(PUBLIC_KEY_PREFIX) :]
-    elif ":" in text:
-        raise ValueError(f"unsupported public key algorithm: {value!r}")
-    try:
-        raw = base64.b64decode(text, validate=True)
-    except ValueError as exc:
-        raise ValueError(f"public key is not valid base64: {value!r}") from exc
-    if len(raw) != 32:
-        raise ValueError(f"public key is not a 32-byte Ed25519 key: {value!r}")
-    return raw
+    return _public_key(value).raw
 
 
 def canonical_public_key(value: str) -> str:
@@ -221,25 +246,29 @@ def canonical_public_key(value: str) -> str:
     :raises ValueError: If the public-key text is invalid.
     """
 
-    return format_public_key(parse_public_key(value))
+    return _public_key(value).text
 
 
 def key_fingerprint(value: str) -> str:
     """Return the stable display fingerprint of one public key.
+
+    Ed25519 fingerprints are ``sha256:`` of the raw key; other algorithms bind
+    the algorithm name into the digest (:attr:`httk.core.crypto.PublicKey.fingerprint`).
 
     :param value: Public-key text whose fingerprint is calculated.
     :return: Stable SHA-256 fingerprint text.
     :raises ValueError: If the public-key text is invalid.
     """
 
-    return "sha256:" + hashlib.sha256(parse_public_key(value)).hexdigest()
+    return _public_key(value).fingerprint
 
 
-def _write_project_key(control: Path) -> str:
+def _write_project_key(control: Path, key: PrivateKey) -> str:
     # Imported lazily to keep ``httk.core.identity`` importable while this
     # package is still initializing during core's plugin discovery.
     from ..identity import (
         _create_identity_seed,
+        _public_file_text,
         _read_existing_seed,
         _read_key_file,
         _read_seed_no_follow,
@@ -247,15 +276,14 @@ def _write_project_key(control: Path) -> str:
         _write_key_file_atomic,
     )
 
-    seed = ed25519_generate_seed()
     key_dir = control / "keys"
     key_dir.mkdir()
     seed_path = key_dir / "project.seed"
-    if not _create_identity_seed(seed_path, base64.b64encode(seed) + b"\n"):
-        seed = _read_existing_seed(seed_path)
-    public = ed25519_public_key(seed)
+    if not _create_identity_seed(seed_path, key.text.encode("ascii") + b"\n"):
+        key = _read_existing_seed(seed_path)
+    public = key.public_key
     public_path = key_dir / "project.pub"
-    public_text = base64.b64encode(public).decode("ascii") + "\n"
+    public_text = _public_file_text(public)
     _write_key_file_atomic(public_path, public_text, 0o644)
     if _read_key_file(public_path) != public_text:
         raise ValueError(f"project public key does not match the seed: {public_path}")
@@ -263,9 +291,9 @@ def _write_project_key(control: Path) -> str:
         authoritative_seed = _read_seed_no_follow(seed_path)
     except FileNotFoundError as exc:
         raise _seed_recovery_error(seed_path) from exc
-    if authoritative_seed != seed:
+    if authoritative_seed != key:
         raise _seed_recovery_error(seed_path)
-    return format_public_key(public)
+    return public.text
 
 
 def project_public_key_path(root: str | os.PathLike[str]) -> Path:
@@ -377,17 +405,77 @@ def trust_project_key(root: str | os.PathLike[str] | None, key: str) -> dict[str
     return metadata
 
 
+def accepted_signature_algorithms(metadata: Mapping[str, object]) -> tuple[str, ...] | None:
+    """Return the project's accepted signature algorithms, or ``None`` when every one is accepted.
+
+    The ``accepted_signature_algorithms`` member of ``project.json`` is the
+    downgrade protection of a project: only signers whose algorithm it lists
+    count as trusted. Absent, every supported algorithm is accepted.
+
+    :param metadata: Project metadata carrying the optional member.
+    :return: The accepted algorithms in canonical order, or ``None`` when the member is absent.
+    :raises ValueError: If the member is not a nonempty array of supported algorithm names.
+    """
+
+    if SIGNATURE_POLICY_MEMBER not in metadata:
+        return None
+    return _validated_algorithms(metadata[SIGNATURE_POLICY_MEMBER])
+
+
+def _validated_algorithms(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list | tuple) or not value or not all(isinstance(item, str) for item in value):
+        raise ValueError(f"{SIGNATURE_POLICY_MEMBER} must be a nonempty array of signature algorithm names")
+    for item in value:
+        if item not in SIGNATURE_ALGORITHMS:
+            raise ValueError(unsupported_signature_algorithm_message(item))
+    return tuple(name for name in SIGNATURE_ALGORITHMS if name in value)
+
+
+def set_signature_policy(root: str | os.PathLike[str] | None, algorithms: Iterable[str]) -> dict[str, object]:
+    """Record which signature algorithms count as trusted in this project.
+
+    The project's own pinned key must use an accepted algorithm, so a policy
+    can never make the project distrust itself; rotate the key first with
+    ``httk project rekey``. Enforcement belongs to the readers of the signed
+    formats.
+
+    :param root: Project root, or None to discover the nearest project.
+    :param algorithms: The accepted algorithm names.
+    :return: Updated project metadata.
+    :raises ValueError: If no project exists, a name is unsupported, the list is
+        empty, or the pinned project key's algorithm would not be accepted.
+    """
+
+    project = require_project(root)
+    metadata = read_project(project)
+    accepted = _validated_algorithms(list(algorithms))
+    own = pinned_project_key(metadata)
+    if own is not None:
+        algorithm = PublicKey.from_text(own).algorithm
+        if algorithm not in accepted:
+            raise ValueError(
+                f"the project key is {algorithm}, which this policy would not accept; "
+                f"rekey it first with `httk project rekey --algorithm {accepted[0]}`"
+            )
+    metadata[SIGNATURE_POLICY_MEMBER] = list(accepted)
+    write_json_atomic(project / PROJECT_DIRECTORY / PROJECT_FILE, metadata)
+    return metadata
+
+
 def initialize_project(
     root: str | os.PathLike[str],
     *,
     name: str,
     description: str = "",
     manifest_exclusions: Iterable[str] = (),
+    algorithm: str | None = None,
 ) -> dict[str, object]:
     """Initialize the project anchor: its metadata, its key, and its remotes dir.
 
     This creates only the anchor — ``httk_project`` with ``project.json``, the
-    project's Ed25519 signing key, and the ``remotes`` directory. It creates no
+    project's signing key, and the ``remotes`` directory. The key uses
+    *algorithm*, or by default the composite ``mldsa87-ed448-shake256`` where
+    this installation supports it, otherwise Ed25519 with a WARNING. It creates no
     workflow workspace; a workflow installation layers that on top of the anchor
     so that a core-only installation still has a working project.
 
@@ -395,8 +483,10 @@ def initialize_project(
     :param name: Human-readable project name.
     :param description: Optional project description.
     :param manifest_exclusions: Relative paths excluded from project manifests.
+    :param algorithm: Signature algorithm of the project key, ``default``, or ``None`` for the default.
     :return: Newly written project metadata.
     :raises httk.core.project.LegacyProjectError: If root contains a v1 project marker.
+    :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm cannot run here.
     """
 
     project = Path(root).expanduser().resolve()
@@ -408,6 +498,7 @@ def initialize_project(
         name=name,
         description=description,
         manifest_exclusions=manifest_exclusions,
+        algorithm=algorithm,
     )
 
 
@@ -417,7 +508,10 @@ def _initialize_project_unchecked(
     name: str,
     description: str = "",
     manifest_exclusions: Iterable[str] = (),
+    algorithm: str | None = None,
 ) -> dict[str, object]:
+    # The key is generated first, so an unavailable algorithm creates nothing.
+    key = generate_private_key(algorithm)
     project.mkdir(parents=True, exist_ok=True)
     control = project / PROJECT_DIRECTORY
     control.mkdir(exist_ok=False)
@@ -433,7 +527,7 @@ def _initialize_project_unchecked(
     # The public half of the signing key is pinned in project.json at creation,
     # so manifest verification has a trust anchor that is not simply whatever
     # key the manifest being verified happens to name in its own header.
-    metadata["public_key"] = _write_project_key(control)
+    metadata["public_key"] = _write_project_key(control, key)
     metadata["trusted_keys"] = []
     write_json_atomic(control / PROJECT_FILE, metadata)
     (control / "remotes").mkdir()

@@ -1,0 +1,7 @@
+{
+  "format": "httk-legacy-fixture",
+  "format_version": 1,
+  "message": "signed before post-quantum signatures",
+  "operator_key": "ed25519:Kay64UG8yvCyLhqU000LxzYeUm0L/hLIl5S8kyKWbdc=",
+  "signature": "Xxw0rw+GvDNDggYYb7OLsP4rNyKVuSyaG8b+gUwqwHmcPwwkX4s07VZJwQ32ZuqI4Qk1OhfLZQi+SGtO8k0fCQ=="
+}

@@ -81,13 +81,20 @@ See {doc}`plugins` for source forms, manifests, builds, and program shims.
 ## httk setup
 
 The core-owned `httk setup` command gets a user started by creating a named
-operator identity as the default in `identity.json` and ensuring its Ed25519
-signing key exists:
+operator identity as the default in `identity.json` and ensuring its signing
+key exists:
 
 ```console
 httk setup --name "A User" --email a@example.test
 httk setup --non-interactive --name "A User" --email a@example.test
+httk setup --algorithm ed25519 --name "A User" --email a@example.test
 ```
+
+`--algorithm {default,mldsa87-ed448-shake256,ed25519}` chooses the key's
+algorithm. `default` is `mldsa87-ed448-shake256` where this installation
+supports it, otherwise `ed25519` with a warning; an explicit algorithm the
+installation cannot run, or one that conflicts with an existing key, is an
+error. `httk identity add` and `httk project init` take the same option.
 
 A missing `--name` or `--email` is prompted for when standard input is a
 terminal; `--non-interactive` refuses a missing value instead. The short name
@@ -118,19 +125,24 @@ the same `identity.json` store. Each named identity has its own signing key; the
 first added becomes the default:
 
 ```console
-httk identity add alice --name "Alice" --email alice@example.test
+httk identity add alice --name "Alice" --email alice@example.test [--algorithm ALGORITHM]
 httk identity add ci_bot --name "CI" --email ci@example.test --default
 httk identity list --json
 httk identity show [--json] [SHORT]
 httk identity key [SHORT]
+httk identity rekey [SHORT] [--algorithm ALGORITHM]
 httk identity default alice
 httk identity remove ci_bot ...
 ```
 
-`show` describes one identity, including its key file paths, and `key` prints
-only its `ed25519:...` public key, ready to paste. Both use the default identity
+`show` describes one identity, including its algorithm and key file paths, and
+`key` prints only its `<algorithm>:<base64>` public key, ready to paste. Both use the default identity
 when `SHORT` is omitted; `key` exits `2` rather than print anything when there is
 no usable key.
+
+`rekey` gives an identity a fresh key and keeps the old key as the identity
+`<short>-<old algorithm>` (for example `alice-ed25519`), then prints the
+follow-ups; rerunning it finishes an interrupted rekey (see {doc}`identity`).
 
 `remove` forgets an identity's attribution but deliberately leaves its key files
 on disk, so a signature it already produced stays verifiable. See
@@ -141,7 +153,7 @@ on disk, so a signature it already produced stays verifiable. See
 `httk project init` accepts the normal project options plus template options:
 
 ```console
-httk project init [--description TEXT] PATH...
+httk project init [--description TEXT] [--algorithm ALGORITHM] PATH...
 httk project init --name NAME --template SELECTOR PATH
 httk project init --template SELECTOR --parameter NAME=VALUE PATH...
 httk project template install [--json] URI...
@@ -156,6 +168,18 @@ name. `template install` fetches templates by git URI, and `template uninstall`
 removes installed ones by URI or name; each continues after a failing item and
 exits `1` if any failed. See {doc}`projects` for the selection, git URI and
 manifest rules.
+
+The signing verbs rebuild older signed documents in the newest formats with
+`--upgrade` (see {doc}`sealing`):
+
+```console
+httk project manifest --upgrade [--trusted-key KEY]...
+httk project seal --upgrade [--trusted-key KEY]...
+```
+
+`httk project verify` exits `0` (trusted), `3` (valid, untrusted signer), `1`
+(invalid) or `4` (`unverifiable`: the digests are good, but a signature uses an
+algorithm this installation cannot check), and lists each signer's algorithm.
 
 ## File conversion
 

@@ -15,15 +15,17 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from httk.core.cli import CLIContext
+from httk.core.crypto import SIGNATURE_ALGORITHMS, PublicKey, SignatureAlgorithmUnavailable
 from httk.core.identity import (
     OperatorIdentity,
+    _recorded_public_key,
     add_identity,
     configured_operator_identity,
     identity_config_path,
     identity_key_paths,
-    identity_public_key,
     initialize_identity,
     read_identity_config,
+    rekey_identity,
     remove_identity,
     resolve_operator_identity,
     set_default_identity,
@@ -32,7 +34,14 @@ from httk.core.system import _reset_user_state
 
 #: Everything a handler may raise that is an operator's problem rather than a
 #: defect. Anything here is reported as ``PROGRAM: message`` and exits ``2``.
-_ERRORS = (OSError, ValueError)
+_ERRORS = (OSError, ValueError, SignatureAlgorithmUnavailable)
+
+#: The ``--algorithm`` choices of key-creating commands.
+_ALGORITHM_CHOICES = ("default", *SIGNATURE_ALGORITHMS)
+_ALGORITHM_HELP = (
+    "the signature algorithm of a new key (default: mldsa87-ed448-shake256 where this installation supports "
+    "it, otherwise ed25519 with a warning)"
+)
 
 
 def _required(value: str | None, label: str, *, non_interactive: bool, default: str | None = None) -> str:
@@ -51,12 +60,13 @@ def _required(value: str | None, label: str, *, non_interactive: bool, default: 
 
 
 def _identity_report(short: str, name: str, email: str, is_default: bool) -> dict[str, object]:
-    seed_path, _ = identity_key_paths(short)
+    public_key = _recorded_public_key(*identity_key_paths(short))
     return {
         "short": short,
         "name": name,
         "email": email,
-        "public_key": identity_public_key(seed_path),
+        "public_key": public_key,
+        "algorithm": None if public_key is None else PublicKey.from_text(public_key).algorithm,
         "default": is_default,
     }
 
@@ -82,6 +92,7 @@ def setup_command(argv: Sequence[str], context: CLIContext) -> int:
     parser.add_argument("--name", metavar="NAME", help="the operator's name")
     parser.add_argument("--email", metavar="EMAIL", help="the operator's email address")
     parser.add_argument("--non-interactive", action="store_true", help="never prompt; refuse a missing value")
+    parser.add_argument("--algorithm", choices=_ALGORITHM_CHOICES, default="default", help=_ALGORITHM_HELP)
     parser.add_argument("--reset", action="store_true", help="remove all per-user httk configuration and data")
     parser.add_argument("--yes", action="store_true", help="pre-confirm the --reset prompt")
     try:
@@ -99,6 +110,9 @@ def setup_command(argv: Sequence[str], context: CLIContext) -> int:
         current_identity = configured_operator_identity()
         if current_identity is not None:
             assert current_identity.short is not None
+            if arguments.algorithm != "default":
+                # An explicit --algorithm that conflicts with the existing key is refused.
+                initialize_identity(current_identity.name, current_identity.email, algorithm=arguments.algorithm)
             print(
                 json.dumps(
                     {
@@ -126,7 +140,7 @@ def setup_command(argv: Sequence[str], context: CLIContext) -> int:
             "email",
             non_interactive=arguments.non_interactive,
         )
-        created, identity = initialize_identity(name, email)
+        created, identity = initialize_identity(name, email, algorithm=arguments.algorithm)
         assert identity.short is not None
         print(
             json.dumps(
@@ -145,7 +159,9 @@ def setup_command(argv: Sequence[str], context: CLIContext) -> int:
 
 
 def _handle_identity_add(arguments: argparse.Namespace) -> int:
-    values = add_identity(arguments.short, arguments.name, arguments.email, make_default=arguments.default)
+    values = add_identity(
+        arguments.short, arguments.name, arguments.email, make_default=arguments.default, algorithm=arguments.algorithm
+    )
     is_default = values.get("default_identity") == arguments.short
     print(json.dumps(_identity_report(arguments.short, arguments.name, arguments.email, is_default)))
     return 0
@@ -200,7 +216,8 @@ def _handle_identity_show(arguments: argparse.Namespace) -> int:
     if arguments.json:
         print(json.dumps(report, indent=2, sort_keys=True))
     else:
-        for field in ("short", "name", "email", "default", "public_key", "private_key_file", "public_key_file"):
+        fields = ("short", "name", "email", "default", "algorithm", "public_key", "private_key_file", "public_key_file")
+        for field in fields:
             value = report[field]
             print(f"{field}: {'yes' if value is True else 'no' if value is False else value}")
     return 0
@@ -209,11 +226,32 @@ def _handle_identity_show(arguments: argparse.Namespace) -> int:
 def _handle_identity_key(arguments: argparse.Namespace) -> int:
     identity = _selected_identity(arguments.short)
     assert identity.short is not None
-    seed_path, _ = identity_key_paths(identity.short)
-    key = identity_public_key(seed_path)
+    seed_path, public_path = identity_key_paths(identity.short)
+    key = _recorded_public_key(seed_path, public_path)
     if key is None:
         raise ValueError(f"identity {identity.short!r} has no signing key at {seed_path}")
     print(key)
+    return 0
+
+
+def _handle_identity_rekey(arguments: argparse.Namespace) -> int:
+    report = rekey_identity(arguments.short, algorithm=arguments.algorithm)
+    short = report["short"]
+    if report["finished_interrupted"]:
+        print(f"finished an interrupted rekey of {short}: {report['algorithm']} {report['public_key']}")
+        print(f"run `httk identity rekey {short}` again to rotate the key once more")
+        return 0
+    old = report["old_short"]
+    print(f"{short}: new {report['algorithm']} key {report['public_key']}")
+    print(f"{old}: the old {report['old_algorithm']} key, kept as its own identity")
+    print("next steps:")
+    print(
+        f"  - authorize the new key wherever the old one is authorized, such as daemon policies: httk identity key {short}"
+    )
+    print(f"  - manage daemon jobs the old key owns with --operator {old} on job commands; for manager commands")
+    print(f"    make it the default for the moment (httk identity default {old}) and switch back afterwards")
+    print(f"  - sign release records against seals the old key made by naming identity:{old} in seal.keys")
+    print(f"  - remove the old identity once it is no longer needed: httk identity remove {old}")
     return 0
 
 
@@ -248,6 +286,7 @@ def _build_identity_parser(program: str) -> argparse.ArgumentParser:
     add.add_argument("--name", required=True, metavar="NAME", help="the operator's full name")
     add.add_argument("--email", required=True, metavar="EMAIL", help="the operator's email address")
     add.add_argument("--default", action="store_true", help="make this identity the default")
+    add.add_argument("--algorithm", choices=_ALGORITHM_CHOICES, default="default", help=_ALGORITHM_HELP)
     add.set_defaults(handler=_handle_identity_add)
 
     listed = subparsers.add_parser("list", help="list named operator identities")
@@ -262,6 +301,13 @@ def _build_identity_parser(program: str) -> argparse.ArgumentParser:
     keyed = subparsers.add_parser("key", help="print an identity's public key (the default when SHORT is omitted)")
     keyed.add_argument("short", metavar="SHORT", nargs="?", help="the configured identity short name")
     keyed.set_defaults(handler=_handle_identity_key)
+
+    rekeyed = subparsers.add_parser(
+        "rekey", help="give an identity a fresh key, keeping the old key as identity SHORT-ALGORITHM"
+    )
+    rekeyed.add_argument("short", metavar="SHORT", nargs="?", help="the configured identity short name")
+    rekeyed.add_argument("--algorithm", choices=_ALGORITHM_CHOICES, default="default", help=_ALGORITHM_HELP)
+    rekeyed.set_defaults(handler=_handle_identity_rekey)
 
     selected = subparsers.add_parser("default", help="select the default identity")
     selected.add_argument("short", metavar="SHORT", help="the configured identity short name")

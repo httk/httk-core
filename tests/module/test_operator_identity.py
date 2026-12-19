@@ -256,7 +256,9 @@ def test_set_default_and_remove_keep_key_files() -> None:
 def test_named_signing_round_trip_and_public_key() -> None:
     add_identity("alice", "Alice", "alice@example.test")
     default_signed = sign_document({"format": "test"})
-    expected = "ed25519:" + identity_key_paths("alice")[1].read_text(encoding="ascii").strip()
+    # A composite .pub file holds the key text; an Ed25519 one the bare base64.
+    recorded = identity_key_paths("alice")[1].read_text(encoding="ascii").strip()
+    expected = recorded if ":" in recorded else "ed25519:" + recorded
     assert default_signed["operator_key"] == expected
     assert identity_public_key(resolve_operator_identity("alice").seed_path) == expected
 

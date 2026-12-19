@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from httk.core.cli import CLIContext, main
+from httk.core.crypto import default_signature_algorithm
 from httk.core.identity import (
     identity_key_paths,
     identity_public_key,
@@ -79,8 +80,10 @@ def test_setup_is_xdg_isolated_and_private_key_is_0600(tmp_path: Path, capsys: p
         "email": "a@example.test",
         "name": "A User",
         "public_key": report["public_key"],
+        "algorithm": default_signature_algorithm(),
         "short": "a",
     }
+    assert report["public_key"].startswith(default_signature_algorithm() + ":")
 
 
 def test_setup_reports_existing_identity_without_modifying_store(capsys: pytest.CaptureFixture[str]) -> None:
@@ -127,7 +130,8 @@ def test_identity_cli_round_trip_and_key_permissions(capsys: pytest.CaptureFixtu
     assert _identity("list", "--json") == 0
     listed = json.loads(capsys.readouterr().out)
     assert [item["short"] for item in listed] == ["alice", "ci_bot"]
-    assert listed[1]["default"] and listed[1]["public_key"].startswith("ed25519:")
+    assert listed[1]["default"] and listed[1]["public_key"].startswith(f"{default_signature_algorithm()}:")
+    assert listed[1]["algorithm"] == default_signature_algorithm()
     stored = read_identity_config()
     configured = stored["identities"]
     assert stored["default_identity"] == "ci_bot"
@@ -226,7 +230,9 @@ def test_identity_show_and_key_default_to_the_default_identity(capsys: pytest.Ca
     assert shown["private_key_file"] == str(identity_key_paths("alice")[0])
     assert _identity("show", "ci_bot") == 0
     printed = capsys.readouterr().out
-    assert "short: ci_bot\n" in printed and "default: no\n" in printed and "public_key: ed25519:" in printed
+    assert "short: ci_bot\n" in printed and "default: no\n" in printed
+    assert f"algorithm: {default_signature_algorithm()}\n" in printed
+    assert f"public_key: {default_signature_algorithm()}:" in printed
 
 
 @pytest.mark.parametrize("subcommand", ["show", "key"])

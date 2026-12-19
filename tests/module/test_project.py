@@ -17,7 +17,7 @@ import httk.core.identity as identity_module
 import httk.core.project.anchor as anchor_module
 from httk.core import CLIContext
 from httk.core.cli import main
-from httk.core.crypto import ed25519_generate_seed, ed25519_public_key
+from httk.core.crypto import PrivateKey, default_signature_algorithm, ed25519_generate_seed, ed25519_public_key
 from httk.core.project import (
     PROJECT_DIRECTORY,
     PROJECT_FILE,
@@ -66,7 +66,7 @@ def test_initialize_creates_only_the_anchor(tmp_path: Path) -> None:
 
     assert metadata["format"] == "httk-project" and metadata["format_version"] == 2
     assert metadata["name"] == "campaign" and metadata["description"] == "a run"
-    assert str(metadata["public_key"]).startswith("ed25519:")
+    assert str(metadata["public_key"]).startswith(default_signature_algorithm() + ":")
     assert metadata["trusted_keys"] == []
     assert read_project(project) == metadata
 
@@ -92,8 +92,8 @@ def test_concurrent_initialize_preserves_one_project_key(tmp_path: Path) -> None
     refused = [result for result in outcomes if isinstance(result, FileExistsError)]
     assert len(created) == 1
     assert len(refused) == 1
-    seed = base64.b64decode((project / PROJECT_DIRECTORY / "keys" / "project.seed").read_bytes().strip(), validate=True)
-    public = format_public_key(ed25519_public_key(seed))
+    seed = PrivateKey.from_text((project / PROJECT_DIRECTORY / "keys" / "project.seed").read_text(encoding="ascii"))
+    public = seed.public_key.text
     assert read_public_key_file(project_public_key_path(project)) == public
     assert read_project(project)["public_key"] == public
 
@@ -111,7 +111,9 @@ def test_project_seed_change_during_public_publish_is_refused(tmp_path: Path, mo
             seed_path.write_bytes(base64.b64encode(replacement_seed) + b"\n")
         original_write(path, text, mode)
 
-    monkeypatch.setattr(anchor_module, "ed25519_generate_seed", lambda: original_seed)
+    monkeypatch.setattr(
+        anchor_module, "generate_private_key", lambda algorithm=None: PrivateKey("ed25519", original_seed)
+    )
     monkeypatch.setattr(identity_module, "_write_key_file_atomic", change_seed_before_public)
     with pytest.raises(ValueError, match="move it aside"):
         initialize_project(project, name="campaign")
@@ -185,7 +187,7 @@ def test_key_helpers_round_trip(tmp_path: Path) -> None:
     bare = base64.b64encode(raw).decode("ascii")
     assert canonical_public_key(bare) == recorded
     assert key_fingerprint(recorded).startswith("sha256:")
-    with pytest.raises(ValueError, match="unsupported public key algorithm"):
+    with pytest.raises(ValueError, match="'rsa' is not supported by this httk"):
         parse_public_key("rsa:AAAA")
 
     pub = tmp_path / "k.pub"

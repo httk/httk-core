@@ -21,7 +21,7 @@ import pytest
 import httk.core.identity as operator_identity_module
 import httk.core.storage.identity as identity_module
 from httk.core import FracScalar, FracVector, SurdScalar, SurdVector
-from httk.core.crypto import ed25519_public_key
+from httk.core.crypto import PrivateKey, ed25519_public_key
 from httk.core.register import (
     _entry_records,
     entry_family_info,
@@ -1202,9 +1202,9 @@ def test_identity_seed_concurrent_first_use_waits_for_the_winner(
         assert winner.result(timeout=2.0) == (seed_path, public_path)
         assert loser.result(timeout=2.0) == (seed_path, public_path)
 
-    seed = operator_identity_module.identity_seed(seed_path)
-    assert seed is not None
-    assert public_path.read_bytes() == base64.b64encode(ed25519_public_key(seed)) + b"\n"
+    key = operator_identity_module.identity_private_key(seed_path)
+    assert key is not None
+    assert public_path.read_text(encoding="ascii") == operator_identity_module._public_file_text(key.public_key)
 
 
 def test_identity_seed_write_retries_short_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1219,10 +1219,10 @@ def test_identity_seed_write_retries_short_writes(tmp_path: Path, monkeypatch: p
 
     monkeypatch.setattr(operator_identity_module.os, "write", short_write)
     operator_identity_module.ensure_identity_key("race")
-    seed = operator_identity_module.identity_seed(seed_path)
-    assert seed is not None
+    key = operator_identity_module.identity_private_key(seed_path)
+    assert key is not None
     assert calls > 1
-    assert public_path.read_bytes() == base64.b64encode(ed25519_public_key(seed)) + b"\n"
+    assert public_path.read_text(encoding="ascii") == operator_identity_module._public_file_text(key.public_key)
 
 
 def test_identity_seed_readback_detects_changed_bytes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1255,7 +1255,9 @@ def test_identity_seed_change_during_public_publish_is_refused(tmp_path: Path, m
             seed_path.write_bytes(base64.b64encode(replacement_seed) + b"\n")
         original_write(path, text, mode)
 
-    monkeypatch.setattr(operator_identity_module, "ed25519_generate_seed", lambda: original_seed)
+    monkeypatch.setattr(
+        operator_identity_module, "generate_private_key", lambda algorithm=None: PrivateKey("ed25519", original_seed)
+    )
     monkeypatch.setattr(operator_identity_module, "_write_key_file_atomic", change_seed_before_public)
     with pytest.raises(ValueError, match="move it aside"):
         operator_identity_module.ensure_identity_key("race")
@@ -1283,7 +1285,9 @@ def test_identity_seed_existing_value_is_the_identity_pin(tmp_path: Path, monkey
     seed_path.parent.mkdir(parents=True)
     seed_path.write_bytes(encoded)
     seed_path.chmod(0o644)
-    monkeypatch.setattr(operator_identity_module, "ed25519_generate_seed", lambda: b"z" * 32)
+    monkeypatch.setattr(
+        operator_identity_module, "generate_private_key", lambda algorithm=None: PrivateKey("ed25519", b"z" * 32)
+    )
 
     operator_identity_module.ensure_identity_key("race")
     assert seed_path.read_bytes() == encoded

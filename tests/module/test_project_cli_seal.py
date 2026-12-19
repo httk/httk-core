@@ -12,7 +12,7 @@ from httk.core.identity import add_identity
 from httk.core.project import initialize_project
 from httk.core.project.cli import command
 from httk.core.project.members import register_project_member
-from httk.core.project.sealing import resolve_seal_keys
+from httk.core.project.sealing import resolve_signing_keys
 from httk.core.register.members import project_member_kinds, register_project_member_kind
 
 
@@ -81,8 +81,10 @@ def test_manifest_and_verify_manifest(project: Path, capsys: pytest.CaptureFixtu
     code = _run(project, "verify", "--manifest")
     out = capsys.readouterr().out
     assert code == 0
-    assert out.splitlines() == ["valid", out.splitlines()[1]]
-    assert out.splitlines()[1].startswith("valid_trusted: ")
+    lines = out.splitlines()
+    assert lines[0] == "valid" and len(lines) == 3
+    assert lines[1].startswith("valid_trusted: ")
+    assert lines[2].startswith("signer: mldsa87-ed448-shake256 sha256:") or lines[2].startswith("signer: ed25519 ")
 
 
 @pytest.mark.parametrize("order", ["target-first", "option-first"])
@@ -276,7 +278,7 @@ def test_seal_deep_verify_with_member(project: Path, capsys: pytest.CaptureFixtu
     (member / "r.dat").write_text("r", encoding="utf-8")
     with toy_kind_registered():
         register_project_member(project, "work", "toy")
-        ToyMemberHandler().seal(member, resolve_seal_keys(["project"], project_root=project))
+        ToyMemberHandler().seal(member, resolve_signing_keys(["project"], project_root=project))
         assert _run(project, "seal") == 0
         capsys.readouterr()
         code = _run(project, "verify")

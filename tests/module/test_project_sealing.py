@@ -13,7 +13,7 @@ from httk.core.project.sealing import (
     is_project_sealed,
     project_seal_path,
     read_seal,
-    resolve_seal_keys,
+    resolve_signing_keys,
     seal_project,
     unseal_project,
     verify_project,
@@ -31,7 +31,7 @@ def project(tmp_path: Path) -> Path:
 
 
 def _seal_member(root: Path, relpath: str) -> None:
-    keys = resolve_seal_keys(["project"], project_root=root)
+    keys = resolve_signing_keys(["project"], project_root=root)
     ToyMemberHandler().seal(root / relpath, keys)
 
 
@@ -133,14 +133,15 @@ def test_seal_roundtrip_signature(project: Path) -> None:
 
 
 def test_write_seal_read_seal_roundtrip(project: Path) -> None:
-    keys = resolve_seal_keys(["project"], project_root=project)
-    body = build_seal_body("custom", {"id": "x"}, [{"path": "a", "type": "file"}])
+    keys = resolve_signing_keys(["project"], project_root=project)
+    body = build_seal_body("custom", {"id": "x"}, [{"path": "a", "type": "file"}], format_version=2, keys=keys.keys)
     path = project / "httk_project" / "custom-seal.json"
     write_seal(path, body, keys.keys)
     seal = read_seal(path)
-    assert seal.kind == "custom"
+    assert seal.kind == "custom" and seal.format_version == 2
     assert seal.subject == {"id": "x"}
     assert list(seal.records) == [{"path": "a", "type": "file"}]
+    assert seal.body_digest == seal.body_shake256 and seal.body_sha256 == ""
     assert verify_seal(path).valid
 
 

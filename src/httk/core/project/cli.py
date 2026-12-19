@@ -1,7 +1,9 @@
 """The core-owned ``httk project`` command.
 
 ``httk project`` owns the anchor: ``init`` creates one (like ``git init``),
-``show`` describes it, ``export`` creates a signed redistribution,
+``show`` describes it, ``rekey`` rotates its signing key,
+``set-signature-policy`` restricts the trusted signature algorithms,
+``export`` creates a signed redistribution,
 ``import-v1`` migrates a legacy project, ``check`` and ``repair`` report and
 fix project health, ``manifest``, ``seal`` and ``unseal`` sign the tree,
 ``verify`` checks a seal, a manifest or a redistribution, and
@@ -18,12 +20,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from httk.core.cli import CLIContext
+from httk.core.crypto import SIGNATURE_ALGORITHMS, PublicKey
 from httk.core.identity import local_public_keys
 from httk.core.register.members import known_project_member_kinds, project_member_handler
 
 from .anchor import (
     PROJECT_DIRECTORY,
     PROJECT_FILE,
+    accepted_signature_algorithms,
     import_v1_project,
     initialize_project,
     key_fingerprint,
@@ -32,17 +36,21 @@ from .anchor import (
     project_public_key_path,
     read_project,
     require_project,
+    set_signature_policy,
     trusted_project_keys,
 )
 from .export import export_project, verify_export
 from .manifests import (
+    UNVERIFIABLE,
     VALID_TRUSTED,
     VALID_UNKNOWN_KEY,
     create_manifest,
     resolve_trusted_keys,
+    upgrade_manifest,
     verify_manifest,
 )
 from .members import project_members
+from .rekey import rekey_project
 from .sealing import (
     SealKeys,
     default_project_keys,
@@ -50,6 +58,7 @@ from .sealing import (
     read_seal,
     seal_project,
     unseal_project,
+    upgrade_project_seal,
     verify_project,
 )
 from .templates import (
@@ -71,8 +80,18 @@ _ERRORS = (OSError, ValueError, RuntimeError)
 Handler = Callable[[argparse.Namespace, CLIContext], int]
 
 
+_VALID = (VALID_TRUSTED, VALID_UNKNOWN_KEY)
+
+#: The ``--algorithm`` choices of key-creating commands.
+ALGORITHM_CHOICES = ("default", *SIGNATURE_ALGORITHMS)
+
+
 def _key_record(value: str) -> dict[str, object]:
-    return {"public_key": value, "fingerprint": key_fingerprint(value)}
+    return {
+        "public_key": value,
+        "algorithm": PublicKey.from_text(value).algorithm,
+        "fingerprint": key_fingerprint(value),
+    }
 
 
 def _field(name: str, value: object) -> str:
@@ -110,6 +129,7 @@ def describe_project(root: str | Path | None = None) -> dict[str, object]:
             "public_key": None if own is None else _key_record(own),
             "seed_present": seed.is_file(),
             "trusted_keys": [_key_record(key) for key in trusted],
+            "accepted_signature_algorithms": accepted_signature_algorithms(metadata),
         },
     }
     return description
@@ -128,8 +148,10 @@ def _render(description: dict[str, object]) -> str:
         _field("name", project.get("name") or "-"),
         _field("project_id", project.get("project_id") or "-"),
         _field("key_pinned", "yes" if keys.get("pinned") else "no"),
+        _field("key_algorithm", public.get("algorithm") or "-"),
         _field("key_fingerprint", public.get("fingerprint") or "-"),
         _field("trusted_keys", len(keys.get("trusted_keys", []))),
+        _field("accepted_algorithms", ", ".join(keys.get("accepted_signature_algorithms") or ()) or "all"),
     ]
     return "\n".join(lines)
 
@@ -149,6 +171,7 @@ def _init_one(path: Path, arguments: argparse.Namespace) -> None:
             path,
             name=arguments.name or path.name,
             description=arguments.description,
+            algorithm=arguments.algorithm,
         )
         print(f"Initialized httk project {metadata['name']!r} in {path / PROJECT_DIRECTORY}")
         return
@@ -171,6 +194,7 @@ def _init_one(path: Path, arguments: argparse.Namespace) -> None:
             path,
             name=arguments.name or path.name,
             description=arguments.description,
+            algorithm=arguments.algorithm,
         )
         project = describe_project(path)["project"]
         assert isinstance(project, dict)
@@ -267,6 +291,42 @@ def _handle_show(arguments: argparse.Namespace, context: CLIContext) -> int:
     return 1 if failed else 0
 
 
+def _handle_rekey(arguments: argparse.Namespace, context: CLIContext) -> int:
+    """Rotate the nearest project's signing key, or finish an interrupted rotation."""
+
+    root = require_project(arguments.project or context.cwd)
+    report = rekey_project(root, algorithm=arguments.algorithm, revoke=arguments.revoke)
+    if report["resumed"]:
+        print("finished an interrupted project rekey")
+    new_key = str(report["public_key"])
+    print(f"project key: {report['algorithm']} {key_fingerprint(new_key)}")
+    old_key = str(report["old_public_key"])
+    state = "revoked" if report["revoked"] else "still trusted"
+    print(f"old key: {PublicKey.from_text(old_key).algorithm} {key_fingerprint(old_key)} ({state})")
+    if report["retired_seed"]:
+        print(f"old seed kept as {report['retired_seed']} (name it as a seal.keys file ref to sign with it)")
+    notes = report["notes"]
+    assert isinstance(notes, list)
+    for note in notes:
+        print(f"note: {note}")
+    print(
+        "to stop trusting signatures by older algorithms once everything is upgraded "
+        f"(`{context.program} project seal --upgrade`, `{context.program} project manifest --upgrade`): "
+        f"{context.program} project set-signature-policy {report['algorithm']}"
+    )
+    return 0
+
+
+def _handle_set_signature_policy(arguments: argparse.Namespace, context: CLIContext) -> int:
+    """Record which signature algorithms count as trusted in the nearest project."""
+
+    root = require_project(arguments.project or context.cwd)
+    metadata = set_signature_policy(root, arguments.algorithms)
+    accepted = accepted_signature_algorithms(metadata) or ()
+    print(f"{root}	accepted_signature_algorithms	{','.join(accepted)}")
+    return 0
+
+
 def _handle_export(arguments: argparse.Namespace, context: CLIContext) -> int:
     """Export the nearest project tree into a signed redistribution ZIP."""
 
@@ -278,7 +338,7 @@ def _handle_export(arguments: argparse.Namespace, context: CLIContext) -> int:
 def _handle_verify_export(arguments: argparse.Namespace, context: CLIContext) -> int:
     """Verify signed redistribution ZIPs and print each signer."""
 
-    failed = False
+    failed = unverifiable = False
     for raw_path in arguments.targets:
         try:
             report = verify_export(
@@ -293,8 +353,10 @@ def _handle_verify_export(arguments: argparse.Namespace, context: CLIContext) ->
         print(f"=== {raw_path} ===")
         print(report["status"])
         print(f"public_key: {report['public_key']}")
+        print(f"algorithm: {report['algorithm']}")
         print(f"fingerprint: {report['fingerprint']}")
-    return 1 if failed else 0
+        unverifiable = unverifiable or report["verdict"] == UNVERIFIABLE
+    return 1 if failed else 4 if unverifiable else 0
 
 
 def _handle_template_list(arguments: argparse.Namespace, context: CLIContext) -> int:
@@ -400,6 +462,40 @@ def _build_init(parser: argparse.ArgumentParser) -> None:
         metavar="NAME=VALUE",
         help="set a template parameter (repeatable)",
     )
+    _add_algorithm_option(parser, "the project key")
+
+
+def _add_algorithm_option(parser: argparse.ArgumentParser, what: str) -> None:
+    parser.add_argument(
+        "--algorithm",
+        choices=ALGORITHM_CHOICES,
+        default="default",
+        help=(
+            f"the signature algorithm of {what} (default: mldsa87-ed448-shake256 where this installation "
+            "supports it, otherwise ed25519 with a warning)"
+        ),
+    )
+
+
+def _build_rekey(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("project", metavar="PROJECT", nargs="?", help="the project to rekey (default: the nearest one)")
+    _add_algorithm_option(parser, "the new project key")
+    parser.add_argument(
+        "--revoke",
+        action="store_true",
+        help="stop trusting the old key instead of keeping it trusted (for a compromised key)",
+    )
+
+
+def _build_set_signature_policy(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "algorithms",
+        metavar="ALGORITHM",
+        nargs="+",
+        choices=SIGNATURE_ALGORITHMS,
+        help="the signature algorithms whose signers count as trusted",
+    )
+    parser.add_argument("--project", metavar="PROJECT", help="the project (default: the nearest one)")
 
 
 def _build_show(parser: argparse.ArgumentParser) -> None:
@@ -606,11 +702,35 @@ def _handle_repair(arguments: argparse.Namespace, context: CLIContext) -> int:
     return 1 if failed else 0
 
 
-def _handle_manifest(arguments: argparse.Namespace, context: CLIContext) -> int:
-    """Write the signed manifest of the nearest project."""
+def _policy_hint(context: CLIContext, root: Path) -> None:
+    """Print how to stop trusting older signature algorithms, unless a policy is already set."""
 
-    print(create_manifest(arguments.project or context.cwd, output=arguments.manifest))
+    if accepted_signature_algorithms(read_project(root)) is None:
+        print(
+            "to stop trusting signatures by older algorithms once everything is upgraded: "
+            f"{context.program} project set-signature-policy ALGORITHM..."
+        )
+
+
+def _handle_manifest(arguments: argparse.Namespace, context: CLIContext) -> int:
+    """Write, or upgrade, the signed manifest of the nearest project."""
+
+    if not arguments.upgrade:
+        if arguments.trusted_key:
+            raise ValueError("--trusted-key applies only to --upgrade")
+        print(create_manifest(arguments.project or context.cwd, output=arguments.manifest))
+        return 0
+    root = require_project(arguments.project or context.cwd)
+    upgraded = upgrade_manifest(root, manifest=arguments.manifest, trusted_keys=arguments.trusted_key)
+    print("upgraded the project manifest to version 3" if upgraded else "the project manifest is already version 3")
+    _policy_hint(context, root)
     return 0
+
+
+def _signer_lines(signers: Sequence[object], algorithms: Sequence[object]) -> list[str]:
+    """Return one ``signer: ALGORITHM FINGERPRINT`` line per verified signer."""
+
+    return [f"signer: {algorithm} {signer}" for signer, algorithm in zip(signers, algorithms, strict=False)]
 
 
 def _handle_manifest_verify(arguments: argparse.Namespace, context: CLIContext) -> int:
@@ -623,6 +743,8 @@ def _handle_manifest_verify(arguments: argparse.Namespace, context: CLIContext) 
     )
     print("valid" if verification.valid else "invalid")
     print(f"{verification.verdict}: {verification.reason}")
+    for line in _signer_lines(verification.signers, verification.signer_algorithms):
+        print(line)
     return verification.exit_code
 
 
@@ -630,6 +752,15 @@ def _handle_seal(arguments: argparse.Namespace, context: CLIContext) -> int:
     """Seal a project: its loose files and every member's seal digest."""
 
     root = require_project(arguments.project or context.cwd)
+    if arguments.upgrade:
+        if arguments.keys:
+            raise ValueError("--keys does not apply to --upgrade, which keeps the old seal's signers")
+        for note in upgrade_project_seal(root, trusted_keys=arguments.trusted_key):
+            print(f"{root}\t{note}")
+        _policy_hint(context, root)
+        return 0
+    if arguments.trusted_key:
+        raise ValueError("--trusted-key applies only to --upgrade")
     refs = [ref.strip() for ref in arguments.keys.split(",") if ref.strip()] if arguments.keys else None
     resolved: SealKeys | None = default_project_keys(root, refs) if refs is not None else None
     seal_project(root, keys=resolved)
@@ -672,8 +803,10 @@ def _handle_verify_seal(arguments: argparse.Namespace, context: CLIContext) -> i
     trusted = _default_trusted_keys(root, list(arguments.trusted_key))
     report = verify_project(root, trusted_keys=trusted, deep=not arguments.shallow)
     verdicts = [str(entry["verdict"]) for entry in report.entries]
-    if not report.ok:
+    if not report.ok and (not verdicts or any(verdict not in (*_VALID, UNVERIFIABLE) for verdict in verdicts)):
         exit_code, final = 1, "FAILED"
+    elif UNVERIFIABLE in verdicts:
+        exit_code, final = 4, "UNVERIFIABLE"
     elif VALID_UNKNOWN_KEY in verdicts:
         exit_code, final = 3, "UNTRUSTED"
     else:
@@ -688,6 +821,10 @@ def _handle_verify_seal(arguments: argparse.Namespace, context: CLIContext) -> i
         return exit_code
     for entry in report.entries:
         print(f"{entry['level']}\t{entry['subject']}\t{entry['verdict']}\t{entry['reason'] or '-'}")
+        signers, algorithms = entry.get("signers", []), entry.get("signer_algorithms", [])
+        assert isinstance(signers, list) and isinstance(algorithms, list)
+        for line in _signer_lines(signers, algorithms):
+            print(f"  {line}")
         discrepancies = entry["discrepancies"]
         assert isinstance(discrepancies, list)
         for discrepancy in discrepancies:
@@ -720,9 +857,29 @@ def _build_repair(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", help="print the report as one JSON document")
 
 
+def _add_upgrade_options(parser: argparse.ArgumentParser, what: str) -> None:
+    parser.add_argument(
+        "--upgrade",
+        action="store_true",
+        help=f"rebuild a trusted older {what} in the newest format from its own verified content and re-sign it",
+    )
+    parser.add_argument(
+        "--trusted-key",
+        action="append",
+        default=[],
+        metavar="KEY",
+        help=(
+            f"with --upgrade: also trust this key when checking the old {what} (repeatable): an ALGORITHM:BASE64 "
+            "public key, a sha256: fingerprint, or the path of a *.pub file; the project's pinned keys are always "
+            "trusted"
+        ),
+    )
+
+
 def _build_manifest(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("project", metavar="PROJECT", nargs="?", help="the project (default: the nearest one)")
     parser.add_argument("--manifest", metavar="PATH", help="write the manifest here rather than in the project")
+    _add_upgrade_options(parser, "manifest")
 
 
 def _build_seal(parser: argparse.ArgumentParser) -> None:
@@ -732,6 +889,7 @@ def _build_seal(parser: argparse.ArgumentParser) -> None:
         metavar="REFS",
         help="comma-separated seal-key refs to sign with (default: the project's seal_keys member)",
     )
+    _add_upgrade_options(parser, "project seal (after every member seal)")
 
 
 def _build_unseal(parser: argparse.ArgumentParser) -> None:
@@ -763,10 +921,10 @@ def _build_verify(parser: argparse.ArgumentParser) -> None:
         default=[],
         metavar="KEY",
         help=(
-            "trust this key as well (repeatable). Seals: an ed25519:BASE64 value, a sha256: fingerprint, or the "
-            "path of a *.pub file; the project's pinned keys and local operator identities are always trusted. "
-            "Manifests: an ed25519:BASE64 value or the path of a *.pub file; the project's pinned key is always "
-            "trusted. ZIPs: a signer fingerprint or public key"
+            "trust this key as well (repeatable). Seals: an ALGORITHM:BASE64 public key, a sha256: fingerprint, "
+            "or the path of a *.pub file; the project's pinned keys and local operator identities are always "
+            "trusted. Manifests: an ALGORITHM:BASE64 public key or the path of a *.pub file; the project's pinned "
+            "key is always trusted. ZIPs: a signer fingerprint or public key"
         ),
     )
     parser.add_argument(
@@ -857,6 +1015,20 @@ def build_parser(program: str) -> argparse.ArgumentParser:
         summary="describe the nearest project",
         handler=_handle_show,
         build=_build_show,
+    )
+    _add_leaf(
+        subparsers,
+        "rekey",
+        summary="rotate the project's signing key",
+        handler=_handle_rekey,
+        build=_build_rekey,
+    )
+    _add_leaf(
+        subparsers,
+        "set-signature-policy",
+        summary="accept only these signature algorithms for trusted signers",
+        handler=_handle_set_signature_policy,
+        build=_build_set_signature_policy,
     )
     _add_leaf(
         subparsers,

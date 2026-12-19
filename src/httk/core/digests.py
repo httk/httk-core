@@ -1,6 +1,8 @@
-"""Compute deterministic SHA-256 digests for files and directory trees.
+"""Compute deterministic SHA-256 and SHAKE256 digests for files and directory trees.
 
 Hash tree paths and entries in sorted order without following symlinks.
+SHAKE256 digests are always 64 bytes (128 hex digits); signed documents use
+them where their security depends on collision resistance.
 """
 
 import errno
@@ -8,9 +10,15 @@ import hashlib
 import os
 import stat
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-__all__ = ["content_sha256_file", "sha256_file", "tree_digest"]
+__all__ = ["SHAKE256_BYTES", "content_sha256_file", "file_digests", "sha256_file", "shake256_hex", "tree_digest"]
+
+#: The SHAKE256 output length, in bytes, of every httk digest.
+SHAKE256_BYTES = 64
+#: Files at least this large hash SHA-256 and SHAKE256 in two threads.
+_THREADED_DIGESTS_BYTES = 8 * 1024 * 1024
 
 
 def sha256_file(path: Path) -> str:
@@ -29,6 +37,49 @@ def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     _hash_regular_file(digest.update, path, follow_symlinks=True)
     return digest.hexdigest()
+
+
+def shake256_hex(data: bytes) -> str:
+    """Return the lowercase hex SHAKE256 digest of *data*, always 64 bytes long.
+
+    :param data: Bytes to digest.
+    :return: 128 lowercase hex digits.
+    """
+
+    return hashlib.shake_256(data).hexdigest(SHAKE256_BYTES)
+
+
+def file_digests(path: Path) -> tuple[str, str]:
+    """Return the SHA-256 and SHAKE256 digests of one regular file, reading it once.
+
+    The file is opened exactly as :func:`sha256_file` opens it: a symlink is
+    followed and a FIFO, device or other special file is refused without
+    blocking. A file of at least 8 MiB updates the two digests in two threads,
+    which overlap because :mod:`hashlib` releases the GIL on large updates.
+
+    :param path: Regular file to hash.
+    :return: The lowercase SHA-256 hex digest and the 64-byte SHAKE256 hex digest.
+    :raises ValueError: If *path* is a FIFO, device, socket, or other special file.
+    :raises OSError: If *path* cannot be opened, or is a directory.
+    """
+
+    sha256 = hashlib.sha256()
+    shake256 = hashlib.shake_256()
+    descriptor = _open_regular_file(path, follow_symlinks=True)
+    try:
+        if os.fstat(descriptor).st_size < _THREADED_DIGESTS_BYTES:
+            while chunk := os.read(descriptor, 1024 * 1024):
+                sha256.update(chunk)
+                shake256.update(chunk)
+        else:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                while chunk := os.read(descriptor, 4 * 1024 * 1024):
+                    pending = pool.submit(shake256.update, chunk)
+                    sha256.update(chunk)
+                    pending.result()
+    finally:
+        os.close(descriptor)
+    return sha256.hexdigest(), shake256.hexdigest(SHAKE256_BYTES)
 
 
 def content_sha256_file(path: str | os.PathLike[str], *, max_bytes: int | None = None) -> str | None:

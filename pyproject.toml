@@ -61,7 +61,7 @@ namespaces = true
 [project.optional-dependencies]
 default = [
   "numpy>=1.26",
-  "cryptography>=42",
+  "cryptography>=48",
 ]
 numpy = ["numpy>=1.26"]
 dev = [

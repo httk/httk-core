@@ -1,7 +1,9 @@
 """Per-user operator identity: signing keys, named identities, and signatures.
 
 An *operator identity* is the attribution recorded on a document a user
-publishes — a name, an email, and an Ed25519 signing key. It says *who*
+publishes — a name, an email, and a signing key: the composite
+``mldsa87-ed448-shake256`` by default where this installation supports it,
+otherwise Ed25519. It says *who*
 published something and never *what they may do*: a signature is attribution,
 never authorization.
 
@@ -19,6 +21,7 @@ keeps a mixed deployment — some installations with keys, some without — work
 import base64
 import configparser
 import hashlib
+import itertools
 import os
 import re
 import tempfile
@@ -28,11 +31,17 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from httk.core.crypto import (
-    ed25519_generate_seed,
-    ed25519_public_key,
+    _SECRET_LENGTH,
+    ED25519,
+    PrivateKey,
+    PublicKey,
+    SignatureAlgorithmUnavailable,
     ed25519_sign,
     ed25519_verify,
+    generate_private_key,
+    signature_algorithm_available,
 )
+from httk.core.format_messages import unsupported_signature_algorithm_message
 from httk.core.userdirs import config_home
 
 from ._json import json_bytes, read_json, write_json_atomic
@@ -50,6 +59,7 @@ __all__ = [
     "ensure_identity_key",
     "identity_config_path",
     "identity_key_paths",
+    "identity_private_key",
     "identity_public_key",
     "identity_seed",
     "import_v1_identity",
@@ -57,6 +67,7 @@ __all__ = [
     "keys_home",
     "local_public_keys",
     "read_identity_config",
+    "rekey_identity",
     "remove_identity",
     "resolve_operator_identity",
     "set_default_identity",
@@ -80,6 +91,10 @@ IDENTITY_SIGNATURE_MEMBER = "signature"
 _IDENTITY_SHORT = re.compile(r"[a-z0-9][a-z0-9_-]*\Z")
 _LITERAL_OPERATOR = re.compile(r"\A\s*(?:(?P<name>[^<>\s](?:[^<>]*[^<>\s])?)\s+)?<(?P<email>[^\s<>]*@[^\s<>]*)>\s*\Z")
 _ENCODED_SEED_SIZE = len(base64.b64encode(bytes(32)))
+#: The base64 length of each algorithm's secret in a ``<algorithm>:<base64>`` seed file.
+_ENCODED_SECRET_SIZE = {
+    name.encode("ascii"): len(base64.b64encode(bytes(length))) for name, length in _SECRET_LENGTH.items()
+}
 _SEED_COMPLETION_TIMEOUT = 5.0
 
 
@@ -163,21 +178,50 @@ def _validate_identity_short(short: str) -> str:
     return short
 
 
-def _ensure_identity_key_paths(private_path: Path, public_path: Path) -> tuple[Path, Path]:
-    """Create one standard Ed25519 keypair with the hardened key semantics."""
+def _public_file_text(public: PublicKey) -> str:
+    """Return the ``.pub`` file text of *public*: bare base64 for Ed25519, the key text otherwise."""
+
+    encoded = base64.b64encode(public.raw).decode("ascii")
+    return (encoded if public.algorithm == ED25519 else public.text) + "\n"
+
+
+def _explicit_algorithm(algorithm: str | None) -> str | None:
+    """Return the explicitly requested algorithm, or ``None`` for the default."""
+
+    return None if algorithm is None or algorithm == "default" else algorithm
+
+
+def _check_existing_algorithm(existing: PrivateKey, algorithm: str | None, path: Path) -> None:
+    requested = _explicit_algorithm(algorithm)
+    if requested is not None and requested != existing.algorithm:
+        raise ValueError(
+            f"the existing key {path} is {existing.algorithm}, not the requested {requested}; "
+            "rotate it with `httk identity rekey --algorithm`"
+        )
+
+
+def _ensure_identity_key_paths(
+    private_path: Path, public_path: Path, *, algorithm: str | None = None
+) -> tuple[Path, Path]:
+    """Create one keypair with the hardened key semantics, or adopt the existing seed."""
 
     if private_path.is_symlink() or public_path.is_symlink():
         raise ValueError(f"refusing symlink identity key path: {private_path} or {public_path}")
 
     private_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    candidate = ed25519_generate_seed()
-    encoded = base64.b64encode(candidate) + b"\n"
-    if _create_identity_seed(private_path, encoded):
-        seed = candidate
+    if os.path.lexists(private_path):
+        key = _read_existing_seed(private_path)
     else:
-        seed = _read_existing_seed(private_path)
+        # Generated before the exclusive create: a missing backend for an
+        # explicitly requested algorithm is refused before anything is written.
+        candidate = generate_private_key(algorithm)
+        if _create_identity_seed(private_path, candidate.text.encode("ascii") + b"\n"):
+            key = candidate
+        else:
+            key = _read_existing_seed(private_path)
+    _check_existing_algorithm(key, algorithm, private_path)
 
-    public_text = base64.b64encode(ed25519_public_key(seed)).decode("ascii") + "\n"
+    public_text = _public_file_text(key.public_key)
     _write_key_file_atomic(public_path, public_text, 0o644)
     if _read_key_file(public_path) != public_text:
         raise ValueError(f"identity public key does not match the seed: {public_path}")
@@ -185,7 +229,7 @@ def _ensure_identity_key_paths(private_path: Path, public_path: Path) -> tuple[P
         authoritative_seed = _read_seed_no_follow(private_path)
     except FileNotFoundError as exc:
         raise _seed_recovery_error(private_path) from exc
-    if authoritative_seed != seed:
+    if authoritative_seed != key:
         raise _seed_recovery_error(private_path)
     return private_path, public_path
 
@@ -247,17 +291,34 @@ def _create_identity_seed(path: Path, encoded: bytes) -> bool:
     return True
 
 
-def _decode_seed(encoded: bytes, path: Path) -> bytes:
+def _decode_seed(encoded: bytes, path: Path) -> PrivateKey:
+    """Decode seed-file bytes: a bare base64 Ed25519 seed or ``<algorithm>:<base64>``."""
+
+    name, separator, _ = encoded.partition(b":")
+    if separator and name not in _ENCODED_SECRET_SIZE:
+        raise ValueError(
+            f"identity key {path}: {unsupported_signature_algorithm_message(name.decode('ascii', 'replace'))}"
+        )
     try:
-        seed = base64.b64decode(encoded, validate=True)
-    except ValueError as exc:
+        return PrivateKey.from_text(encoded.decode("ascii"))
+    except (UnicodeError, ValueError) as exc:
+        if separator:
+            raise ValueError(f"identity key is not a valid {name.decode('ascii')} private key: {path}") from exc
         raise ValueError(f"identity key is not a standard 32-byte Ed25519 seed: {path}") from exc
-    if len(seed) != 32:
-        raise ValueError(f"identity key is not a standard 32-byte Ed25519 seed: {path}")
-    return seed
 
 
-def _read_seed_no_follow(path: Path) -> bytes:
+def _seed_text_complete(encoded: bytes) -> bool:
+    """Whether stripped seed-file bytes are long enough for their encoding to be complete."""
+
+    name, separator, rest = encoded.partition(b":")
+    if not separator:
+        return len(encoded) >= _ENCODED_SEED_SIZE
+    expected = _ENCODED_SECRET_SIZE.get(name)
+    # An unknown algorithm name is complete: decoding refuses it at once.
+    return expected is None or len(rest) >= expected
+
+
+def _read_seed_no_follow(path: Path) -> PrivateKey:
     """Read an identity seed via ``O_NOFOLLOW`` without touching its mode.
 
     A symlinked, unreadable, or malformed seed is refused with a
@@ -266,7 +327,7 @@ def _read_seed_no_follow(path: Path) -> bytes:
     without also swallowing a refusal.
 
     :param path: The seed file to read.
-    :return: The decoded 32-byte seed.
+    :return: The decoded private key.
     :raises FileNotFoundError: If the seed file does not exist.
     :raises ValueError: If the seed is a symlink, unreadable, or not a standard seed.
     """
@@ -275,15 +336,15 @@ def _read_seed_no_follow(path: Path) -> bytes:
     return _decode_seed(encoded, path)
 
 
-def _read_existing_seed(path: Path) -> bytes:
+def _read_existing_seed(path: Path) -> PrivateKey:
     deadline = time.monotonic() + _SEED_COMPLETION_TIMEOUT
     while True:
-        accepted: bytes | None = None
+        accepted: PrivateKey | None = None
         try:
             descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
             with os.fdopen(descriptor, "rb") as stream:
                 encoded = stream.read().strip()
-                if len(encoded) >= _ENCODED_SEED_SIZE:
+                if _seed_text_complete(encoded):
                     accepted = _decode_seed(encoded, path)
                     os.fchmod(stream.fileno(), 0o600)
                     os.fsync(stream.fileno())
@@ -333,15 +394,21 @@ def _write_key_file_atomic(path: Path, text: str, mode: int) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def ensure_identity_key(short: str) -> tuple[Path, Path]:
-    """Create the user's standard Ed25519 identity key if it is absent.
+def ensure_identity_key(short: str, *, algorithm: str | None = None) -> tuple[Path, Path]:
+    """Create the user's identity key if it is absent.
+
+    A new key uses *algorithm*, or the default algorithm (the composite where
+    available, otherwise Ed25519 with a WARNING). An existing seed is kept; an
+    explicit *algorithm* that differs from it is refused.
 
     :param short: Named identity short name.
+    :param algorithm: ``ed25519``, ``mldsa87-ed448-shake256``, ``default``, or ``None`` for the default.
     :return: Seed path followed by public-key path.
-    :raises ValueError: If an existing seed is not a standard Ed25519 seed.
+    :raises ValueError: If an existing seed is malformed or conflicts with *algorithm*.
+    :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm cannot run here.
     """
 
-    return _ensure_identity_key_paths(*identity_key_paths(short))
+    return _ensure_identity_key_paths(*identity_key_paths(short), algorithm=algorithm)
 
 
 @dataclass(frozen=True)
@@ -476,7 +543,7 @@ def _derive_identity_short(email: str) -> str:
     return short or "operator"
 
 
-def initialize_identity(name: str, email: str) -> tuple[bool, OperatorIdentity]:
+def initialize_identity(name: str, email: str, *, algorithm: str | None = None) -> tuple[bool, OperatorIdentity]:
     """Establish the per-user operator identity when it is not configured.
 
     If a default identity already resolves, this function leaves the identity
@@ -487,15 +554,21 @@ def initialize_identity(name: str, email: str) -> tuple[bool, OperatorIdentity]:
 
     :param name: Operator name to record.
     :param email: Operator email address to record.
+    :param algorithm: Signature algorithm of a new key, ``default``, or ``None`` for the default.
     :return: Whether an identity was created, and the configured identity.
-    :raises ValueError: If identities are ambiguous or the name/email are invalid.
+    :raises ValueError: If identities are ambiguous, the name/email are invalid, or an
+        explicit *algorithm* conflicts with the existing identity's key.
+    :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm cannot run here.
     """
 
     identity = configured_operator_identity()
     if identity is not None:
+        existing = identity_private_key(identity.seed_path)
+        if existing is not None and identity.seed_path is not None:
+            _check_existing_algorithm(existing, algorithm, identity.seed_path)
         return False, identity
     short = _derive_identity_short(email)
-    add_identity(short, name, email)
+    add_identity(short, name, email, algorithm=algorithm)
     return True, resolve_operator_identity(short)
 
 
@@ -542,7 +615,9 @@ def import_v1_identity(source: str | os.PathLike[str] | None = None) -> dict[str
     return result
 
 
-def add_identity(short: str, name: str, email: str, *, make_default: bool = False) -> dict[str, object]:
+def add_identity(
+    short: str, name: str, email: str, *, make_default: bool = False, algorithm: str | None = None
+) -> dict[str, object]:
     """Create and configure one named operator identity and its signing key.
 
     The first identity added becomes the default; a later identity becomes the
@@ -553,8 +628,13 @@ def add_identity(short: str, name: str, email: str, *, make_default: bool = Fals
     :param name: Operator name.
     :param email: Operator email address.
     :param make_default: Whether to make this identity the default.
+    :param algorithm: Signature algorithm of the new key (``ed25519`` or
+        ``mldsa87-ed448-shake256``), ``default``, or ``None`` for the default: the
+        composite where available, otherwise Ed25519 with a WARNING.
     :return: The resulting identity configuration members.
-    :raises ValueError: If the short name is taken or the name/email are unforwardable.
+    :raises ValueError: If the short name is taken, the name/email are unforwardable,
+        or an explicit *algorithm* conflicts with a key file already at the identity's path.
+    :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm cannot run here.
     """
 
     values = read_identity_config()
@@ -565,7 +645,7 @@ def add_identity(short: str, name: str, email: str, *, make_default: bool = Fals
     _validate_operator_identity_fields(name, email)
     had_default = "default_identity" in values
     previous_default = values.get("default_identity")
-    ensure_identity_key(short)
+    ensure_identity_key(short, algorithm=algorithm)
     identities[short] = (name, email)
     values["identities"] = {name_: {"name": item[0], "email": item[1]} for name_, item in identities.items()}
     selected_default = short if len(identities) == 1 or make_default else previous_default
@@ -625,15 +705,196 @@ def remove_identity(short: str) -> dict[str, object]:
     return values
 
 
-def identity_seed(seed_path: Path | None = None) -> bytes | None:
-    """Return the local identity seed, or ``None`` when no key was created.
+def _rekey_intent_path(seed_path: Path) -> Path:
+    """Return where a rekey of the identity whose seed is *seed_path* records its intent."""
+
+    return seed_path.with_name(f".{seed_path.name}.rekey-intent")
+
+
+def _recorded_rekey_intent(path: Path) -> str | None:
+    """Return the fresh public key text an unfinished rekey recorded, or ``None`` when it recorded none.
+
+    A record that cannot be read safely, or holds no public key, is a :class:`ValueError`.
+    """
+
+    try:
+        text = _read_key_file(path)
+    except ValueError:
+        if not os.path.lexists(path):
+            return None
+        raise
+    try:
+        return PublicKey.from_text(text.strip()).text
+    except ValueError as exc:
+        raise ValueError(f"the identity rekey record {path} is malformed; remove it and rerun the rekey") from exc
+
+
+def _canonical_public_text(text: str) -> str:
+    """Return ``.pub`` file text as a canonical key text: bare base64 means Ed25519."""
+
+    stripped = text.strip()
+    return stripped if ":" in stripped else f"{ED25519}:{stripped}"
+
+
+def _rekey_target(short: str, old: PrivateKey, identities: Mapping[str, object]) -> str:
+    """Return the identity name the old key of *short* moves to, resuming an interrupted rekey.
+
+    The name is ``<short>-<old algorithm>``, numbered from ``-2`` when taken. A
+    name whose seed already holds exactly the old key is the one an interrupted
+    rekey created and is reused; any other existing key file, configured or not
+    (``httk identity remove`` keeps key files), makes the name taken.
+    """
+
+    base = f"{short}-{old.algorithm}"
+    for index in itertools.count(1):
+        name = base if index == 1 else f"{base}-{index}"
+        seed_path, public_path = identity_key_paths(name)
+        try:
+            existing: PrivateKey | None = _read_seed_no_follow(seed_path)
+        except FileNotFoundError:
+            existing = None
+        except ValueError:
+            continue
+        if existing == old:
+            return name
+        if existing is None and name not in identities and not os.path.lexists(public_path):
+            return name
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def rekey_identity(short: str | None = None, *, algorithm: str | None = None) -> dict[str, object]:
+    """Give a named identity a fresh key, keeping the old key as its own identity.
+
+    The old key becomes the ordinary identity ``<short>-<old algorithm>`` (for
+    example ``alice-ed25519``, numbered when the name is taken) with the same
+    name and email, so :func:`local_public_keys` keeps trusting it and
+    ``identity:<short>-<old algorithm>`` can still sign with it. The fresh key
+    takes over ``<short>``. The commit order leaves no moment without a
+    current seed:
+
+    1. the old seed and public key are created exclusively and durably under the new name;
+    2. the new name is added to ``identity.json``;
+    3. the fresh public key is recorded durably as the rekey's intent
+       (``.identity-<short>.seed.rekey-intent``), then the fresh seed is
+       written to a temporary file and moved onto ``identity-<short>.seed``;
+    4. the fresh public key is written, and only then the intent removed.
+
+    Rerunning after an interruption completes the rekey instead of starting
+    another: a seed that some other identity already holds a copy of is
+    replaced, and a seed that holds the key the intent records only gets its
+    public key written — whether or not a public file existed before — so an
+    interrupted rekey never rotates twice.
+
+    :param short: The identity to rekey, or ``None`` for the default identity.
+    :param algorithm: Algorithm of the fresh key, ``default``, or ``None`` for the default.
+    :return: The identity, its new key and algorithm, the identity the old key
+        moved to and its key and algorithm, and whether only an interrupted rekey was completed.
+    :raises ValueError: If the identity is unknown or has no readable key.
+    :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm cannot run here.
+    """
+
+    if short is None:
+        configured = configured_operator_identity()
+        if configured is None or configured.short is None:
+            raise ValueError("no operator identity is configured; set one up with `httk setup`")
+        short = configured.short
+    values = read_identity_config()
+    identities = _configured_identities(values)
+    if short not in identities:
+        shorts = ", ".join(sorted(identities)) or "(none)"
+        raise ValueError(f"unknown identity {short!r}; configured identities: {shorts}")
+    seed_path, public_path = identity_key_paths(short)
+    try:
+        current = _read_seed_no_follow(seed_path)
+    except FileNotFoundError as exc:
+        raise ValueError(f"identity {short!r} has no signing key at {seed_path}") from exc
+    temporary = seed_path.with_name(f".{seed_path.name}.rekey")
+    temporary.unlink(missing_ok=True)
+    intent = _rekey_intent_path(seed_path)
+
+    holders = [
+        other for other in identities if other != short and _read_optional_seed(identity_key_paths(other)[0]) == current
+    ]
+    current_public = _public_file_text(current.public_key)
+    intended = _recorded_rekey_intent(intent)
+    if intended is not None and intended != current.public_key.text:
+        # Interrupted before the fresh seed moved into place: that fresh key was never used.
+        intent.unlink()
+        intended = None
+    if intended is not None:
+        # Interrupted after step 3: the fresh seed the intent records is in place.
+        requested = _explicit_algorithm(algorithm)
+        if requested is not None and requested != current.algorithm:
+            raise ValueError(
+                f"an interrupted rekey of identity {short!r} to {current.algorithm} is being finished; "
+                "rerun `httk identity rekey` without --algorithm"
+            )
+        _write_key_file_atomic(public_path, current_public, 0o644)
+        intent.unlink()
+        _fsync_parent(intent)
+        return {
+            "short": short,
+            "algorithm": current.algorithm,
+            "public_key": current.public_key.text,
+            "finished_interrupted": True,
+        }
+
+    fresh = generate_private_key(algorithm)
+    name, email = identities[short]
+    retired = holders[0] if holders else _rekey_target(short, current, identities)
+    retired_seed, retired_public = identity_key_paths(retired)
+    # Step 1: the old key under its new name, created exclusively and durably.
+    if not os.path.lexists(retired_seed) and not _create_identity_seed(
+        retired_seed, current.text.encode("ascii") + b"\n"
+    ):
+        raise _seed_recovery_error(retired_seed)
+    if _read_seed_no_follow(retired_seed) != current:
+        raise _seed_recovery_error(retired_seed)
+    _write_key_file_atomic(retired_public, current_public, 0o644)
+    # Step 2: the old key's identity.
+    if retired not in identities:
+        identities[retired] = (name, email)
+        values["identities"] = {key: {"name": item[0], "email": item[1]} for key, item in identities.items()}
+        write_identity_config(values)
+    # Step 3: the intent, then the fresh seed, moved atomically onto the current name.
+    _write_key_file_atomic(intent, fresh.public_key.text + "\n", 0o644)
+    if not _create_identity_seed(temporary, fresh.text.encode("ascii") + b"\n"):
+        raise _seed_recovery_error(temporary)
+    os.replace(temporary, seed_path)
+    _fsync_parent(seed_path)
+    # Step 4: the fresh public key, and the intent is fulfilled.
+    _write_key_file_atomic(public_path, _public_file_text(fresh.public_key), 0o644)
+    intent.unlink()
+    _fsync_parent(intent)
+    return {
+        "short": short,
+        "algorithm": fresh.algorithm,
+        "public_key": fresh.public_key.text,
+        "finished_interrupted": False,
+        "old_short": retired,
+        "old_algorithm": current.algorithm,
+        "old_public_key": current.public_key.text,
+    }
+
+
+def _read_optional_seed(path: Path) -> PrivateKey | None:
+    """Read a seed, treating an absent or unreadable one as no key."""
+
+    try:
+        return _read_seed_no_follow(path)
+    except (FileNotFoundError, ValueError):
+        return None
+
+
+def identity_private_key(seed_path: Path | None = None) -> PrivateKey | None:
+    """Return the local identity's private key, or ``None`` when no key was created.
 
     Nothing here creates a key. An installation that never configured an
     identity simply has none, and every caller treats that as *unsigned* rather
     than as an error, which is what keeps a mixed deployment working.
 
     :param seed_path: Explicit seed path, or ``None`` to resolve the default.
-    :return: The local seed, or no value when no valid key exists.
+    :return: The local private key, or no value when no key exists.
     :raises ValueError: If the default is unresolvable or a present seed is unreadable.
     """
 
@@ -648,22 +909,69 @@ def identity_seed(seed_path: Path | None = None) -> bytes | None:
         return None
 
 
+def identity_seed(seed_path: Path | None = None) -> bytes | None:
+    """Return the local identity's raw secret, or ``None`` when no key was created.
+
+    The raw secret is the 32-byte seed of an Ed25519 key and the 89-byte
+    secret of a composite key; :func:`identity_private_key` returns it with its
+    algorithm and is what new code uses.
+
+    :param seed_path: Explicit seed path, or ``None`` to resolve the default.
+    :return: The raw secret, or no value when no key exists.
+    :raises ValueError: If the default is unresolvable or a present seed is unreadable.
+    """
+
+    key = identity_private_key(seed_path)
+    return None if key is None else key.secret
+
+
 def identity_public_key(seed_path: Path | None = None) -> str | None:
     """Return the recorded local identity public key, or ``None``.
 
     :param seed_path: Explicit seed path, or ``None`` to resolve the default.
     :return: Encoded public key, or ``None`` when no identity exists.
+    :raises ValueError: If the default is unresolvable or a present seed is unreadable.
+    :raises httk.core.crypto.SignatureAlgorithmUnavailable: If this installation cannot derive the key.
     """
 
-    seed = identity_seed(seed_path)
-    return None if seed is None else "ed25519:" + base64.b64encode(ed25519_public_key(seed)).decode("ascii")
+    key = identity_private_key(seed_path)
+    return None if key is None else key.public_key.text
+
+
+def _recorded_public_key(seed_path: Path, public_path: Path) -> str | None:
+    """Return the key an identity signs with: from its seed, or from its ``.pub`` when the seed cannot derive one.
+
+    The seed is authoritative whenever this installation can decode it into a
+    public key. A seed of an algorithm this installation cannot run falls back
+    to the ``.pub`` file, which must hold a key of that same algorithm, so
+    verification still trusts local keys without the backend.
+    """
+
+    try:
+        key = _read_seed_no_follow(seed_path)
+    except FileNotFoundError:
+        return None
+    if signature_algorithm_available(key.algorithm):
+        return key.public_key.text
+    try:
+        recorded = PublicKey.from_text(_read_key_file(public_path).strip())
+    except ValueError as exc:
+        raise ValueError(
+            f"identity public key is unreadable and its seed needs a missing backend: {public_path}"
+        ) from exc
+    if recorded.algorithm != key.algorithm:
+        raise ValueError(f"identity public key does not match the seed's algorithm: {public_path}")
+    return recorded.text
 
 
 def local_public_keys() -> list[str]:
     """Return the keys configured identities can actually sign with.
 
-    The seed is authoritative; a configured identity with no seed is omitted,
-    while a seed refusal remains an error rather than silently narrowing trust.
+    The seed is authoritative when this installation can decode it into a
+    public key; a seed whose algorithm needs a missing backend is represented
+    by its ``.pub`` file instead. A configured identity with no seed is
+    omitted, while a seed refusal remains an error rather than silently
+    narrowing trust.
 
     :return: Canonical encoded public keys for the local operator identities.
     :raises ValueError: If a configured identity seed is unreadable or malformed.
@@ -671,8 +979,7 @@ def local_public_keys() -> list[str]:
 
     keys: list[str] = []
     for short in _configured_identities(read_identity_config()):
-        seed_path, _ = identity_key_paths(short)
-        key = identity_public_key(seed_path)
+        key = _recorded_public_key(*identity_key_paths(short))
         if key is None:
             continue
         if key not in keys:
@@ -695,6 +1002,13 @@ def signature_digest(document: Mapping[str, object]) -> bytes:
     return hashlib.sha256(IDENTITY_SIGNATURE_DOMAIN + json_bytes(body)).digest()
 
 
+def _signed_message(document: Mapping[str, object]) -> bytes:
+    """Return what a non-Ed25519 identity signature covers: the domain tag and the canonical body."""
+
+    body = {name: value for name, value in document.items() if name != IDENTITY_SIGNATURE_MEMBER}
+    return IDENTITY_SIGNATURE_DOMAIN + json_bytes(body)
+
+
 def sign_document(document: Mapping[str, object], *, seed_path: Path | None = None) -> dict[str, object]:
     """Return *document* with a detached identity signature, when one is possible.
 
@@ -703,20 +1017,28 @@ def sign_document(document: Mapping[str, object], *, seed_path: Path | None = No
     signature is attribution — it says which identity published this — and never
     authorization: nothing is permitted because a document is signed.
 
+    An Ed25519 key signs :func:`signature_digest`; any other key signs the
+    domain tag followed by the canonical body itself, which the composite
+    pre-hashes with SHAKE256.
+
     :param document: Document to copy and optionally sign.
     :param seed_path: Explicit seed path, or ``None`` to resolve the default.
     :return: Document with identity members when a local key exists.
     :raises ValueError: If the default is unresolvable or a present seed is unreadable.
+    :raises httk.core.crypto.SignatureAlgorithmUnavailable: If this installation cannot sign with the key.
     """
 
-    seed = identity_seed(seed_path)
-    if seed is None:
+    key = identity_private_key(seed_path)
+    if key is None:
         return dict(document)
     body = {
         **{name: value for name, value in document.items() if name != IDENTITY_SIGNATURE_MEMBER},
-        IDENTITY_KEY_MEMBER: "ed25519:" + base64.b64encode(ed25519_public_key(seed)).decode("ascii"),
+        IDENTITY_KEY_MEMBER: key.public_key.text,
     }
-    signature = ed25519_sign(seed, signature_digest(body))
+    if key.algorithm == ED25519:
+        signature = ed25519_sign(key.secret, signature_digest(body))
+    else:
+        signature = key.sign(_signed_message(body))
     return {**body, IDENTITY_SIGNATURE_MEMBER: base64.b64encode(signature).decode("ascii")}
 
 
@@ -742,7 +1064,9 @@ def verify_document(document: Mapping[str, object]) -> DocumentSignature:
     An absent signature is reported as absent rather than as a failure, so a
     document published by an installation without an identity key stays usable.
     A signature that is present and does not verify is a failure: it is either
-    damaged or forged, and neither is something to act on.
+    damaged or forged, and neither is something to act on. A signature whose
+    algorithm this installation cannot check is reported as present and not
+    valid, with the missing backend as the reason, rather than raised.
 
     :param document: Document whose optional signature is checked.
     :return: Signature presence and verification result.
@@ -754,6 +1078,8 @@ def verify_document(document: Mapping[str, object]) -> DocumentSignature:
         return DocumentSignature(False, False)
     if not isinstance(key, str) or not isinstance(signature, str):
         return DocumentSignature(True, False, reason="the signature block is incomplete")
+    if ":" in key and not key.startswith("ed25519:"):
+        return _verify_tagged_document(document, key, signature)
     text = key.removeprefix("ed25519:") if key.startswith("ed25519:") else key
     try:
         public_key = base64.b64decode(text, validate=True)
@@ -763,5 +1089,26 @@ def verify_document(document: Mapping[str, object]) -> DocumentSignature:
     if len(public_key) != 32:
         return DocumentSignature(True, False, key, "the operator key is not a 32-byte Ed25519 key")
     if not ed25519_verify(public_key, signature_digest(document), raw_signature):
+        return DocumentSignature(True, False, key, "the signature does not verify against the document")
+    return DocumentSignature(True, True, key)
+
+
+def _verify_tagged_document(document: Mapping[str, object], key: str, signature: str) -> DocumentSignature:
+    """Check an identity signature made by a key other than Ed25519."""
+
+    name = key.partition(":")[0]
+    try:
+        public = PublicKey.from_text(key)
+    except ValueError as exc:
+        return DocumentSignature(True, False, key, f"the operator key is not a valid {name} key: {exc}")
+    try:
+        raw_signature = base64.b64decode(signature, validate=True)
+    except ValueError:
+        return DocumentSignature(True, False, key, "the signature block is not valid base64")
+    try:
+        verified = public.verify(_signed_message(document), raw_signature)
+    except SignatureAlgorithmUnavailable as exc:
+        return DocumentSignature(True, False, key, str(exc))
+    if not verified:
         return DocumentSignature(True, False, key, "the signature does not verify against the document")
     return DocumentSignature(True, True, key)
