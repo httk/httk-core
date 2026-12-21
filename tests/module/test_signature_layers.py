@@ -312,7 +312,8 @@ def test_a_valid_minimal_layered_file_parses() -> None:
         (lambda line: line.replace(b'"shake256-512"', b'"sha256"'), "covers digest"),
         (lambda line: line.replace(_CLOCK.encode(), b"yesterday"), "created_at"),
         (lambda line: b"\n", "strict JSON"),
-        (lambda line: b"[" * 30000 + b"]" * 30000 + b"\n", "strict JSON"),
+        # Python <= 3.13 overflows the recursion limit; 3.14+ parses the array, which is no layer object.
+        (lambda line: b"[" * 30000 + b"]" * 30000 + b"\n", "strict JSON|exactly"),
         (lambda line: b"[]\n", "exactly"),
     ],
 )
