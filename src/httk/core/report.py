@@ -114,7 +114,7 @@ class JsonFormatter(logging.Formatter):
             if key in _STANDARD_MEMBERS or key.startswith("_") or key in payload:
                 continue
             payload[key] = value
-        if record.exc_info is not None:
+        if record.exc_info:  # as logging.Formatter: exc_info=False leaves False on the record
             payload["exception"] = self.formatException(record.exc_info)
         return json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
 
