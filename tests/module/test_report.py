@@ -310,12 +310,12 @@ def test_json_formatter_renders_exceptions_and_ignores_exc_info_false() -> None:
     formatter = report.JsonFormatter()
     logger = logging.getLogger("httk.test.json")
     # logging leaves exc_info=False on the record as given; it means no exception.
-    record = logger.makeRecord(logger.name, logging.INFO, __file__, 1, "plain", (), cast(Any, False))
+    record = logger.makeRecord(logger.name, logging.INFO, "test_report.py", 1, "plain", (), cast(Any, False))
     assert "exception" not in json.loads(formatter.format(record))
     try:
         raise ValueError("boom")
     except ValueError:
-        record = logger.makeRecord(logger.name, logging.ERROR, __file__, 1, "failed", (), sys.exc_info())
+        record = logger.makeRecord(logger.name, logging.ERROR, "test_report.py", 1, "failed", (), sys.exc_info())
     assert "ValueError: boom" in json.loads(formatter.format(record))["exception"]
 
 
