@@ -13,7 +13,7 @@ keys are errors. A complete manifest can look like this:
 [plugin]
 name = "example-tools"
 description = "Templates and command-line tools"
-requires = ["httk-workflow>=2.1.5"]
+requires = ["httk-workflow>=2.1.7"]
 templates = ["templates/starter"]
 workflows = ["workflows/example"]
 
