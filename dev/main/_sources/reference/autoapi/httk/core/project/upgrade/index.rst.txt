@@ -1,0 +1,645 @@
+httk.core.project.upgrade
+=========================
+
+.. py:module:: httk.core.project.upgrade
+
+.. autoapi-nested-parse::
+
+   Signer continuity, document freshness and ``httk project upgrade``.
+
+   An upgrade never rebuilds a signed document. It keeps the whole old document,
+   its old signatures included, and appends a signature *layer*
+   (:mod:`httk.core.project.layers`) signed by the *current* keys of the signers
+   that continue it. A layer adds no claims, so it needs only that the document
+   verifies ``valid_trusted`` at signature level; nothing is re-hashed.
+
+   **Continuity.** A layer is signed only by
+
+   - the project's current (pinned) key, when some verified signature of the
+     document is by a key of the project's *continuity set*: the pinned key and
+     the ``former`` keys of ``key_history``
+     (:func:`~httk.core.project.anchor.project_continuity_keys`);
+   - identity X's default key, when some verified signature of the document is
+     by a key of X's key ring.
+
+   Continuity is decided by key membership alone; a signature's role label is
+   not signed in older formats and is ignored. Under an accepted-algorithm
+   policy only a verified signature whose algorithm the policy accepts counts:
+   a signer the policy excludes never continues, even when other signatures (an
+   explicit anchor, say) make the document trusted. ``trusted_keys``, an explicit
+   ``--trusted-key`` and the possession of a seed never establish continuity, and
+   a ``revoked`` project key is neither a trust anchor nor continuity. A key that
+   two identities' rings hold, or a ring and the project's key lineage, is
+   ambiguous and blocks continuity. So an identity never signs content that none
+   of its keys signed.
+
+   **Freshness.** :func:`document_freshness` classifies one document as
+   ``current``, ``upgradeable`` (some continuing signer's current key has no
+   signature in it, the :func:`needs_layer` predicate), ``not_applicable`` (no
+   continuing signer, or an unsigned base) or ``blocked`` (not ``valid_trusted``,
+   ambiguous, or not readable by its kind's rules). The predicate is the same whatever the
+   algorithm, and a layered document is current, so repeated runs never append
+   an equivalent layer.
+
+   **Planner.** :func:`upgrade_project` is the one planner of ``httk project
+   upgrade``, shared by ``--check`` and execution. It covers the project seal
+   and the project manifest itself, and every member's documents through the
+   member handlers that provide :class:`ProjectMemberUpgrade`, each member root
+   and document path checked to stay inside the project; anchors, the
+   accepted-algorithm policy and continuity are passed to the handlers in one
+   :class:`UpgradeContext`. A standalone member (a workspace outside any
+   project) is found through :class:`ProjectMemberRoot`, and a handler with
+   :class:`ProjectMemberDiscovery` names the members of its kind below the
+   project root, so one never registered is reported blocked rather than
+   silently skipped. A planner applies the same kind, subject, record-structure
+   and project-identity checks verification does, so a document of another kind
+   or project is blocked, and a seal whose base is unsigned is not applicable:
+   it is never layered.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   httk.core.project.upgrade.CURRENT
+   httk.core.project.upgrade.UPGRADEABLE
+   httk.core.project.upgrade.NOT_APPLICABLE
+   httk.core.project.upgrade.BLOCKED
+   httk.core.project.upgrade.ROLE_PROJECT
+   httk.core.project.upgrade.ROLE_IDENTITY
+   httk.core.project.upgrade.LayerSigner
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   httk.core.project.upgrade.SignerContinuity
+   httk.core.project.upgrade.Freshness
+   httk.core.project.upgrade.UpgradeContext
+   httk.core.project.upgrade.UpgradeItem
+   httk.core.project.upgrade.ProjectMemberUpgrade
+   httk.core.project.upgrade.ProjectMemberRoot
+   httk.core.project.upgrade.ProjectMemberDiscovery
+   httk.core.project.upgrade.UpgradeReport
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   httk.core.project.upgrade.signer_continuity
+   httk.core.project.upgrade.document_freshness
+   httk.core.project.upgrade.needs_layer
+   httk.core.project.upgrade.upgrade_hint
+   httk.core.project.upgrade.upgrade_hint_needed
+   httk.core.project.upgrade.upgrade_context
+   httk.core.project.upgrade.seal_signer_keys
+   httk.core.project.upgrade.plan_seal_layer
+   httk.core.project.upgrade.apply_layer
+   httk.core.project.upgrade.upgrade_project
+
+
+Module Contents
+---------------
+
+.. py:data:: CURRENT
+   :value: 'current'
+
+
+.. py:data:: UPGRADEABLE
+   :value: 'upgradeable'
+
+
+.. py:data:: NOT_APPLICABLE
+   :value: 'not_applicable'
+
+
+.. py:data:: BLOCKED
+   :value: 'blocked'
+
+
+.. py:data:: ROLE_PROJECT
+   :value: 'project'
+
+
+.. py:data:: ROLE_IDENTITY
+   :value: 'identity'
+
+
+.. py:type:: LayerSigner
+   :canonical: tuple[str, str]
+
+
+.. py:class:: SignerContinuity
+
+   Who may add a signature layer here: the project's key lineage and the local identities' key rings.
+
+   Read once per command with :func:`signer_continuity`; every key is named by its ``sha256:`` fingerprint.
+
+   :param project_key: The project's current (pinned) key text, or ``None`` outside a project or without a pin.
+   :param project_keys: The project's continuity set: the pinned key and the ``former`` keys.
+   :param revoked: The project's revoked keys.
+   :param rings: Every configured identity's key ring, by short name.
+   :param defaults: Every configured identity's default key text, or ``None`` when it has no usable default.
+   :param ambiguous: The keys several rings hold, or a ring and the project's key lineage.
+   :param accepted_algorithms: The project's accepted signature algorithms, or ``None`` when every one is
+       accepted (also outside a project): only a verified signature whose algorithm it accepts continues.
+
+
+   .. py:attribute:: project_key
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: project_keys
+      :type:  frozenset[str]
+
+
+   .. py:attribute:: revoked
+      :type:  frozenset[str]
+
+
+   .. py:attribute:: rings
+      :type:  collections.abc.Mapping[str, frozenset[str]]
+
+
+   .. py:attribute:: defaults
+      :type:  collections.abc.Mapping[str, str | None]
+
+
+   .. py:attribute:: ambiguous
+      :type:  frozenset[str]
+
+
+   .. py:attribute:: accepted_algorithms
+      :type:  frozenset[str] | None
+      :value: None
+
+
+
+.. py:function:: signer_continuity(project_root = None)
+
+   Read the project's key lineage and the local identities' key rings, once.
+
+   :param project_root: The project root, or ``None`` outside any project (only the rings then count).
+   :return: The continuity of this project and machine.
+   :raises ValueError: If ``project.json``, its ``key_history`` or a key file of a configured identity is
+       malformed or unsafe.
+
+
+.. py:class:: Freshness
+
+   How one document stands against the current keys of its continuing signers.
+
+   :param status: :data:`CURRENT`, :data:`UPGRADEABLE`, :data:`NOT_APPLICABLE` or :data:`BLOCKED`.
+   :param reason: Why the document has its status.
+   :param signers: For an upgradeable document, the signers of the layer it needs, in signing order.
+
+
+   .. py:attribute:: status
+      :type:  str
+
+
+   .. py:attribute:: reason
+      :type:  str
+
+
+   .. py:attribute:: signers
+      :type:  tuple[LayerSigner, ...]
+      :value: ()
+
+
+
+.. py:function:: document_freshness(verdict, verified, continuity, *, present = (), reason = '', remedy = '', algorithms = None, accepted_algorithms = None)
+
+   Classify one document from its signature-level verification against the continuing signers.
+
+   *verified* are the signers whose signatures verified (in the base or a
+   layer); *present* adds every other key that has a signature in the
+   document, also one this installation cannot check, so a signature by a
+   current key always counts as present. The document is upgradeable
+   (:func:`needs_layer`) when it is ``valid_trusted`` and some continuing
+   signer's current key — the project's pinned key, or an identity's default
+   key — has no signature in it.
+
+   Only a verified signer whose algorithm the accepted-algorithm policy
+   accepts continues: the policy is *accepted_algorithms*, else the
+   project's (:attr:`SignerContinuity.accepted_algorithms`). A signer's
+   algorithm is taken from *algorithms*, parallel to *verified* (as a
+   verification report's ``signer_algorithms`` is), or from its key text; a
+   bare fingerprint without its algorithm never continues under a policy.
+   Ambiguity and presence count every signer.
+
+   :param verdict: The document's overall signature-level verdict.
+   :param verified: Key texts or ``sha256:`` fingerprints of the signatures that verified.
+   :param continuity: The project's key lineage and the local key rings, from :func:`signer_continuity`.
+   :param present: Key texts or fingerprints of every other signature the document carries.
+   :param reason: Why the document has its verdict, for a blocked document's reason.
+   :param remedy: How to re-create the document, for one that lost trust through a revoked key.
+   :param algorithms: The algorithm of each verified signer, parallel to *verified*, or ``None``.
+   :param accepted_algorithms: The accepted-algorithm policy, or ``None`` for the continuity's.
+   :return: The document's freshness.
+   :raises ValueError: If *algorithms* is not parallel to *verified*.
+
+
+.. py:function:: needs_layer(verdict, verified, continuity, *, present = (), algorithms = None, accepted_algorithms = None)
+
+   Return whether a ``valid_trusted`` document lacks a signature by some continuing signer's current key.
+
+   :param verdict: The document's overall signature-level verdict.
+   :param verified: Key texts or ``sha256:`` fingerprints of the signatures that verified.
+   :param continuity: The project's key lineage and the local key rings, from :func:`signer_continuity`.
+   :param present: Key texts or fingerprints of every other signature the document carries.
+   :param algorithms: The algorithm of each verified signer, parallel to *verified*, or ``None``.
+   :param accepted_algorithms: The accepted-algorithm policy, or ``None`` for the continuity's.
+   :return: Whether :func:`document_freshness` classifies the document :data:`UPGRADEABLE`.
+   :raises ValueError: If *algorithms* is not parallel to *verified*.
+
+
+.. py:function:: upgrade_hint(program = 'httk')
+
+   Return the one-line hint a command prints, once, on stderr, when some document is upgradeable.
+
+   Only the outermost command line prints it; libraries never print or log it.
+
+   :param program: The command's program name.
+   :return: The hint text.
+
+
+.. py:function:: upgrade_hint_needed(documents, continuity, *, accepted_algorithms = None)
+
+   Return whether the verification results a command already has show an upgradeable document.
+
+   Each document is its overall verdict and the fingerprints (or key texts)
+   of its verified signers, as a verification report lists them, optionally
+   followed by their algorithms (the report's ``signer_algorithms``),
+   compared against *continuity* read once. Under an accepted-algorithm
+   policy (*accepted_algorithms*, else the continuity's) a signer continues
+   only when its algorithm is known and accepted, as in
+   :func:`document_freshness`. A document whose missing current key uses an
+   algorithm this installation cannot check is not counted, as its signature
+   could be present but unverified here. Blocked and not-applicable
+   documents never count.
+
+   :param documents: ``(verdict, verified signers)`` or ``(verdict, verified signers, their algorithms)`` per
+       document.
+   :param continuity: The project's key lineage and the local key rings, from :func:`signer_continuity`.
+   :param accepted_algorithms: The accepted-algorithm policy, or ``None`` for the continuity's.
+   :return: Whether to print :func:`upgrade_hint`.
+
+
+.. py:class:: UpgradeContext
+
+   Everything a planner needs, passed explicitly to every member handler.
+
+   :param project_root: The project root, or ``None`` for a standalone member.
+   :param trusted_keys: The trust anchors documents must verify ``valid_trusted`` against (never a revoked key).
+   :param accepted_algorithms: The project's accepted signature algorithms, or ``None`` for all.
+   :param continuity: The project's key lineage and the local key rings.
+   :param layer_root: The trusted directory layers are published below without following a link: the project
+       root, or a standalone member's root; ``None`` when neither is known.
+
+
+   .. py:attribute:: project_root
+      :type:  pathlib.Path | None
+
+
+   .. py:attribute:: trusted_keys
+      :type:  tuple[str, ...]
+
+
+   .. py:attribute:: accepted_algorithms
+      :type:  tuple[str, ...] | None
+
+
+   .. py:attribute:: continuity
+      :type:  SignerContinuity
+
+
+   .. py:attribute:: layer_root
+      :type:  pathlib.Path | None
+      :value: None
+
+
+
+   .. py:method:: classify(verdict, verified, *, present = (), reason = '', remedy = '', algorithms = None)
+
+      Classify one document against this context's continuity and policy (:func:`document_freshness`).
+
+      :param verdict: The document's overall signature-level verdict.
+      :param verified: Key texts or ``sha256:`` fingerprints of the signatures that verified.
+      :param present: Key texts or fingerprints of every other signature the document carries.
+      :param reason: Why the document has its verdict.
+      :param remedy: How to re-create the document, should it have lost trust through a revoked key.
+      :param algorithms: The algorithm of each verified signer, parallel to *verified*; pass it whenever the
+          verification reports it, since under a policy a signer of unknown algorithm never continues.
+      :return: The document's freshness.
+      :raises ValueError: If *algorithms* is not parallel to *verified*.
+
+
+
+   .. py:method:: signing_keys(signers)
+
+      Return the private keys of a layer's signers: the project's pinned seed, an identity's default key.
+
+      :param signers: The layer's ``(role, key text)`` signers, as :class:`Freshness` names them.
+      :return: ``(role, key)`` pairs, in order.
+      :raises ValueError: If a key is not the current key of a continuing signer, or cannot sign here.
+
+
+
+.. py:function:: upgrade_context(project_root, *, trusted_keys = ())
+
+   Build the context of one upgrade run: anchors, policy and continuity, read once.
+
+   The anchors are the project's (its pinned and former keys and
+   ``trusted_keys``), the explicit *trusted_keys* and the local identities'
+   keys, without any key the project revoked; the policy is the project's
+   ``accepted_signature_algorithms``.
+
+   :param project_root: The project root, or ``None`` for a standalone member.
+   :param trusted_keys: Explicit trust anchors: keys, ``sha256:`` fingerprints, or ``*.pub`` files.
+   :return: The context.
+   :raises ValueError: If an anchor, ``project.json`` or a key ring is malformed.
+
+
+.. py:class:: UpgradeItem
+
+   One signed document an upgrade covers, and how it stands.
+
+   :param kind: What the document is: ``project-seal``, ``manifest``, or a kind a member handler names.
+   :param path: The document's absolute path.
+   :param status: :data:`CURRENT`, :data:`UPGRADEABLE`, :data:`NOT_APPLICABLE` or :data:`BLOCKED`.
+   :param reason: Why it has its status, or what was done.
+   :param signers: For an upgradeable document, the signers of the layer it needs.
+   :param expected_sha256: The SHA-256 of the exact file bytes it was classified from; a layer is added only
+       while the file still holds them.
+   :param member: The member's relpath below the project root, for a member's document.
+   :param subject: A handler's own name for the document (a job key, say), or empty.
+   :param layered: Whether the file it was classified from already carries signature layers.
+
+
+   .. py:attribute:: kind
+      :type:  str
+
+
+   .. py:attribute:: path
+      :type:  pathlib.Path
+
+
+   .. py:attribute:: status
+      :type:  str
+
+
+   .. py:attribute:: reason
+      :type:  str
+
+
+   .. py:attribute:: signers
+      :type:  tuple[LayerSigner, ...]
+      :value: ()
+
+
+
+   .. py:attribute:: expected_sha256
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: member
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: subject
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: layered
+      :type:  bool
+      :value: False
+
+
+
+   .. py:method:: as_mapping()
+
+      Return the item as a JSON-compatible mapping.
+
+      :return: The kind, path, status, reason, signers (role and fingerprint), member and subject.
+
+
+
+.. py:function:: seal_signer_keys(seal)
+
+   Return the key text of every signature a seal file carries, in its base and its layers.
+
+   :param seal: The seal, read with :func:`~httk.core.project.sealing.read_layered_seal`.
+   :return: The key texts, checkable here or not.
+
+
+.. py:function:: plan_seal_layer(path, context, *, kind, member = None, subject = '', max_base_bytes = MAX_SEAL_BYTES, remedy = '', check = None)
+
+   Classify one seal file, of any seal kind and version, plain or layered, at signature level.
+
+   *check* applies the inexpensive checks verification applies to a seal of
+   this kind — its kind, its subject, its record structure, the project it
+   names — without hashing any tree; a seal it finds a problem with is
+   :data:`BLOCKED`, so a seal of another kind or subject dropped in place is
+   never layered. A seal whose base is unsigned is :data:`NOT_APPLICABLE`:
+   it has no signer to continue, and a layer never signs a seal nobody signed
+   (see :func:`~httk.core.project.sealing.release_authorities`).
+
+   :param path: The seal file.
+   :param context: The upgrade context.
+   :param kind: The document kind to report.
+   :param member: The member's relpath, for a member's document.
+   :param subject: A handler's own name for the document.
+   :param max_base_bytes: The largest seal its kind accepts.
+   :param remedy: How to re-create the seal, should it have lost trust through a revoked key.
+   :param check: Returns why the parsed seal is not the expected seal of this kind and subject, or ``None``.
+   :return: The seal's item; an unreadable seal is :data:`BLOCKED`.
+
+
+.. py:function:: apply_layer(item, context, replan, *, max_base_bytes = None, root = None)
+
+   Add the layer an upgradeable item needs, then classify the document again.
+
+   The file is reread and must still hold the exact bytes the item was
+   classified from; the layer is signed by the item's signers over them
+   (split over several layers when they do not fit in one) and published
+   with :func:`~httk.core.project.layers.append_layer`, by a protected,
+   fsynced temporary file and a compare-and-swap :func:`os.replace`, every
+   directory below *root* opened without following a link. The document must
+   then classify :data:`CURRENT`. Anything else leaves the item
+   :data:`BLOCKED`, naming why.
+
+   :param item: The item, as a planner returned it.
+   :param context: The upgrade context.
+   :param replan: Classifies the document again after the layer was added.
+   :param max_base_bytes: The largest base the document's kind accepts.
+   :param root: The trusted directory below which no directory on the way to the document may be a link; by
+       default the context's :attr:`~UpgradeContext.layer_root` (the project root, or a standalone member's
+       root), else its project root. Without any, the document's parent directory is trusted as named.
+   :return: The item after the attempt.
+
+
+.. py:class:: ProjectMemberUpgrade
+
+   Bases: :py:obj:`Protocol`
+
+
+   The optional capability of a member handler to plan and apply the upgrade of its own documents.
+
+   ``httk project upgrade`` needs it (beyond
+   :class:`~httk.core.project.members.ProjectMemberHandler`) for every
+   member; a member whose handler lacks it is reported blocked, naming its
+   distribution as too old. Core checks that the member root and every
+   returned path stay inside the project.
+
+
+   .. py:method:: plan_upgrade(member_root, context)
+
+      Classify every signed document of this member; change nothing.
+
+      Typically each document is classified with :func:`~httk.core.project.upgrade.plan_seal_layer`, or
+      with :meth:`UpgradeContext.classify` over its own verification.
+
+      :param member_root: This member's root directory.
+      :param context: The anchors, the policy and the continuity to classify against.
+      :return: One item per signed document.
+
+
+
+   .. py:method:: apply_upgrade(member_root, item, context)
+
+      Add the layer one upgradeable item of this member needs, by the member's own rules.
+
+      A document the member writes itself may use :func:`~httk.core.project.upgrade.apply_layer`; one
+      another owner writes is layered through that owner.
+
+      :param member_root: This member's root directory.
+      :param item: One upgradeable item :meth:`plan_upgrade` returned.
+      :param context: The same context.
+      :return: The item afterwards: :data:`CURRENT`, or :data:`BLOCKED` naming why.
+
+
+
+.. py:class:: ProjectMemberRoot
+
+   Bases: :py:obj:`Protocol`
+
+
+   The optional capability of a member handler to find a standalone member outside any project.
+
+   ``httk project upgrade PATH`` outside a project asks every installed
+   handler with this capability, and upgrades the member it finds alone,
+   through its :class:`ProjectMemberUpgrade` capability.
+
+
+   .. py:method:: standalone_member_root(start)
+
+      Return the root of the member of this kind at or above *start*, or ``None``.
+
+      :param start: Where to search from.
+      :return: The member root, or ``None`` when there is none.
+
+
+
+.. py:class:: ProjectMemberDiscovery
+
+   Bases: :py:obj:`Protocol`
+
+
+   The optional capability of a member handler to find the members of its kind below a project root.
+
+   ``httk project upgrade`` asks every installed handler with this
+   capability, and reports each member it finds that the project never
+   registered as :data:`BLOCKED`, naming the remedy, rather than skipping
+   its documents silently. A handler without it is not asked.
+
+
+   .. py:method:: discover_member_roots(project_root)
+
+      Return the root of every member of this kind below *project_root*, registered or not.
+
+      :param project_root: The project root.
+      :return: The member roots found.
+
+
+
+.. py:class:: UpgradeReport
+
+   What one ``httk project upgrade`` run found, or did.
+
+   :param root: The project root, or the standalone member's root.
+   :param items: Every signed document covered, members' first, then the project seal and the manifest.
+   :param check: Whether this was a ``--check`` run, which changes nothing.
+   :param standalone: Whether *root* is a standalone member outside any project.
+
+
+   .. py:attribute:: root
+      :type:  pathlib.Path
+
+
+   .. py:attribute:: items
+      :type:  tuple[UpgradeItem, ...]
+
+
+   .. py:attribute:: check
+      :type:  bool
+
+
+   .. py:attribute:: standalone
+      :type:  bool
+      :value: False
+
+
+
+   .. py:property:: exit_code
+      :type: int
+
+
+      1 when a document is blocked, 5 when ``--check`` finds an upgradeable one, else 0.
+
+
+   .. py:property:: layered
+      :type: bool
+
+
+      Whether some document carries, or would carry, signature layers, which released httk cannot read.
+
+
+.. py:function:: upgrade_project(start = None, *, trusted_keys = (), check = False)
+
+   Plan, and unless *check*, apply the layers that bring a project's signed documents up to date.
+
+   The nearest project of *start* is covered: its members' documents through
+   their handlers (:class:`ProjectMemberUpgrade`), the project seal and the
+   project manifest. Outside a project, a standalone member found through
+   :class:`ProjectMemberRoot` is covered alone. Every document is classified
+   by the same planner (:func:`document_freshness`); only an upgradeable one
+   is layered, and only with *check* false. Base bytes never change, so any
+   order is correct and a rerun continues an interrupted run. Before it
+   layers anything, a run removes the temporary files a killed atomic write
+   left in ``httk_project``, sparing every path the manifest or the seal
+   records.
+
+   :param start: Where to discover the project (or standalone member) from; the working directory by default.
+   :param trusted_keys: Explicit trust anchors: keys, ``sha256:`` fingerprints, or ``*.pub`` files. They make
+       documents trusted, never continuing; a revoked key is never an anchor.
+   :param check: Report only; change nothing.
+   :return: Every document's class, or the outcome of its layer.
+   :raises ValueError: If there is neither a project nor a standalone member, or the anchors, ``project.json``
+       or a key ring are malformed.
+
+

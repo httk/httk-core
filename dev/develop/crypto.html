@@ -1,0 +1,542 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="./">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="Operator identity" href="identity.html"><link rel="prev" title="Plugins" href="plugins.html">
+
+    <!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
+        <title>Cryptography - httk-core dev:develop documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="_static/sphinx_autodoc_typehints.css?v=057ac668" />
+    <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/selector.css?v=626bada3" />
+    <link rel="stylesheet" type="text/css" href="_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+<div class="announcement">
+  <aside class="announcement-content">
+     Development documentation (dev:develop) — built from the GitHub develop branch; content may differ from any release. 
+  </aside>
+</div>
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="index.html"><div class="brand">httk-core dev:develop documentation</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="index.html">
+  
+  <span class="sidebar-brand-text">httk-core dev:develop documentation</span>
+  
+</a><form class="sidebar-search-container" method="get" action="search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="reference/index.html">Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="view_backend_pattern.html">Views and Backends</a></li>
+<li class="toctree-l1"><a class="reference internal" href="registry.html">Module registry</a></li>
+<li class="toctree-l1"><a class="reference internal" href="datastreams.html">Datastreams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cli.html">The extensible command line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reporting.html">Reporting and diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="plugins.html">Plugins</a></li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Cryptography</a></li>
+<li class="toctree-l1"><a class="reference internal" href="identity.html">Operator identity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="projects.html">Projects</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sealing.html">Sealing and manifests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="property_definitions.html">Property definitions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="units.html">Units</a></li>
+<li class="toctree-l1"><a class="reference internal" href="entry_records.html">Declarative entry records</a></li>
+<li class="toctree-l1"><a class="reference internal" href="vectors.html">Vectors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="exactmath.html">Exact math on rationals and decimals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="credits.html">Citation credits</a></li>
+<li class="toctree-l1"><a class="reference internal" href="examples/index.html">Examples</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Details</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="details/view_backend_pattern.html">Views and Backends in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="details/registry.html">Module registry in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="details/datastreams.html">Datastreams in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="details/plugins.html">Plugins in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="details/property_definitions.html">Property definitions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="details/entry_records.html">Entry records in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="details/vectors.html">Vectors in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="details/exactmath.html">Exact math in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/autoapi/index.html">API Reference</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="_sources/crypto.md.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section class="tex2jax_ignore mathjax_ignore" id="cryptography">
+<h1>Cryptography<a class="headerlink" href="#cryptography" title="Link to this heading">¶</a></h1>
+<p>Signature keys live in <em>httk-core</em> so that any <em>httk</em> module can sign manifests
+and output data without adding a cryptography dependency of its own. Signed
+project manifests in <em>httk-workflow</em> are the canonical consumer.</p>
+<section id="signature-keys">
+<h2>Signature keys<a class="headerlink" href="#signature-keys" title="Link to this heading">¶</a></h2>
+<p>Two signature algorithms are supported:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">mldsa87-ed448-shake256</span></code>, the default: the post-quantum hybrid
+<code class="docutils literal notranslate"><span class="pre">id-MLDSA87-Ed448-SHAKE256</span></code> of <a class="reference external" href="https://www.rfc-editor.org/rfc/rfc10073">RFC 10073</a>.
+A signature is valid only when both its ML-DSA-87 and its Ed448 component
+verify. It needs <code class="docutils literal notranslate"><span class="pre">cryptography&gt;=48</span></code> with an OpenSSL 3.5 or later backend, as
+in the PyPI wheels (<code class="docutils literal notranslate"><span class="pre">httk-core[default]</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ed25519</span></code>: always available, through the pure-Python fallback when
+<code class="docutils literal notranslate"><span class="pre">cryptography</span></code> is missing.</p></li>
+</ul>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">httk.core.crypto</span><span class="w"> </span><span class="kn">import</span> <span class="n">PrivateKey</span><span class="p">,</span> <span class="n">PublicKey</span><span class="p">,</span> <span class="n">generate_private_key</span>
+
+<span class="n">key</span> <span class="o">=</span> <span class="n">generate_private_key</span><span class="p">()</span>               <span class="c1"># the default algorithm</span>
+<span class="n">signature</span> <span class="o">=</span> <span class="n">key</span><span class="o">.</span><span class="n">sign</span><span class="p">(</span><span class="sa">b</span><span class="s2">"message"</span><span class="p">)</span>
+<span class="n">public</span> <span class="o">=</span> <span class="n">PublicKey</span><span class="o">.</span><span class="n">from_text</span><span class="p">(</span><span class="n">key</span><span class="o">.</span><span class="n">public_key</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">public</span><span class="o">.</span><span class="n">verify</span><span class="p">(</span><span class="sa">b</span><span class="s2">"message"</span><span class="p">,</span> <span class="n">signature</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">public</span><span class="o">.</span><span class="n">algorithm</span><span class="p">,</span> <span class="n">public</span><span class="o">.</span><span class="n">fingerprint</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">PrivateKey</span><span class="o">.</span><span class="n">from_text</span><span class="p">(</span><span class="n">key</span><span class="o">.</span><span class="n">text</span><span class="p">)</span> <span class="o">==</span> <span class="n">key</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">generate_private_key()</span></code> uses <code class="docutils literal notranslate"><span class="pre">default_signature_algorithm()</span></code>: the composite
+when <code class="docutils literal notranslate"><span class="pre">signature_algorithm_available(&quot;mldsa87-ed448-shake256&quot;)</span></code> (a cached probe
+that really signs and verifies with both components), otherwise Ed25519 with a
+WARNING that names the remedy. An explicit algorithm that cannot run here
+raises <code class="docutils literal notranslate"><span class="pre">SignatureAlgorithmUnavailable</span></code>, and so does verifying a composite
+signature without the backend; a signature that does not verify is simply
+<code class="docutils literal notranslate"><span class="pre">False</span></code>, and an unknown algorithm name is a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
+<p>Key text is <code class="docutils literal notranslate"><span class="pre">&lt;algorithm&gt;:&lt;base64&gt;</span></code>. <code class="docutils literal notranslate"><span class="pre">PublicKey.from_text</span></code> is strict (canonical
+base64, no whitespace); bare base64 means Ed25519. A seed file holds
+<code class="docutils literal notranslate"><span class="pre">PrivateKey.text</span></code>: bare base64 for an Ed25519 seed, as before, and
+<code class="docutils literal notranslate"><span class="pre">mldsa87-ed448-shake256:&lt;base64&gt;</span></code> for the 89-byte composite secret (an operator
+identity keeps its keys as an immutable key ring of such files, see
+<a class="reference internal" href="identity.html"><span class="doc">Operator identity</span></a>). The <code class="docutils literal notranslate"><span class="pre">repr</span></code>
+of a <code class="docutils literal notranslate"><span class="pre">PrivateKey</span></code> redacts the secret. Fingerprints are <code class="docutils literal notranslate"><span class="pre">sha256:</span></code> of the raw
+Ed25519 key, unchanged, and <code class="docutils literal notranslate"><span class="pre">sha256:</span></code> of <code class="docutils literal notranslate"><span class="pre">algorithm</span> <span class="pre">||</span> <span class="pre">0x00</span> <span class="pre">||</span> <span class="pre">raw</span></code> for every
+other algorithm. The composite’s Ed448 half must be a canonical encoding of a
+point that is not of small order.</p>
+<p>The composite is glue around two <code class="docutils literal notranslate"><span class="pre">cryptography</span></code> primitives: the message
+representative is <code class="docutils literal notranslate"><span class="pre">&quot;CompositeAlgorithmSignatures2025&quot;</span> <span class="pre">||</span> <span class="pre">label</span> <span class="pre">||</span> <span class="pre">len(ctx)</span> <span class="pre">||</span> <span class="pre">ctx</span> <span class="pre">||</span> <span class="pre">SHAKE256(message,</span> <span class="pre">64)</span></code>
+with the label <code class="docutils literal notranslate"><span class="pre">COMPSIG-MLDSA87-Ed448-SHAKE256</span></code> and, in <em>httk</em>, always an empty
+context. Composite signatures are randomized; Ed25519 signatures are
+deterministic.</p>
+<p>Readers of signed documents refuse what they cannot read with the shared
+messages of <code class="docutils literal notranslate"><span class="pre">httk.core.format_messages</span></code>: an unsupported document version (with
+the newer-httk remedy), an unsupported signature algorithm, and a missing
+backend.</p>
+</section>
+<section id="signed-formats">
+<h2>Signed formats<a class="headerlink" href="#signed-formats" title="Link to this heading">¶</a></h2>
+<p>Every format writes only its newest version and verifies every version it ever
+wrote; the readers dispatch on the recorded format and version, never on digest
+lengths. The older versions are frozen to Ed25519, as their writers made them.</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Format</p></th>
+<th class="head"><p>Written</p></th>
+<th class="head"><p>Signed message</p></th>
+<th class="head"><p>Still verified</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">httk-seal</span></code> (project seal)</p></td>
+<td><p>2</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;httk-seal-v2\0&quot;</span> <span class="pre">||</span> <span class="pre">body_shake256</span></code></p></td>
+<td><p>1</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">httk-project-manifest</span></code></p></td>
+<td><p>3</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;httk-project-manifest-v3\0&quot;</span> <span class="pre">||</span> <span class="pre">body_shake256</span></code></p></td>
+<td><p>2</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">httk-export</span></code></p></td>
+<td><p>3</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;httk-export-v3\0&quot;</span> <span class="pre">||</span> <span class="pre">SHAKE256(&quot;httk-export-v3\0&quot;</span> <span class="pre">||</span> <span class="pre">manifest,</span> <span class="pre">64)</span></code></p></td>
+<td><p>2</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The new versions bind their signers (role and full key text, in signature
+order) into the signed body, so a signature can be neither added, removed nor
+reordered, and record 64-byte SHAKE256 digests next to the SHA-256 content
+addresses. Every domain tag ends in its only NUL byte, so no tag is a prefix of
+another. A signature whose algorithm this installation cannot check makes the
+verdict <code class="docutils literal notranslate"><span class="pre">unverifiable</span></code> (exit code 4), never valid; see <a class="reference internal" href="sealing.html"><span class="doc">Sealing and manifests</span></a> for the
+verdicts, the accepted-algorithm policy and <code class="docutils literal notranslate"><span class="pre">httk</span> <span class="pre">project</span> <span class="pre">upgrade</span></code>. For released callers,
+<code class="docutils literal notranslate"><span class="pre">httk.core.project.sealing</span></code> keeps its version 1 API byte for byte:
+<code class="docutils literal notranslate"><span class="pre">build_seal_body</span></code>, <code class="docutils literal notranslate"><span class="pre">sign_seal_body</span></code>, <code class="docutils literal notranslate"><span class="pre">verify_signed_body</span></code> and
+<code class="docutils literal notranslate"><span class="pre">Seal.body_sha256</span></code> with their default arguments, where a non-Ed25519 key is
+skipped with a WARNING; version 2 is requested with <code class="docutils literal notranslate"><span class="pre">format_version=2</span></code>.</p>
+<section id="signature-layers">
+<h3>Signature layers<a class="headerlink" href="#signature-layers" title="Link to this heading">¶</a></h3>
+<p>A signed document of any format can carry <code class="docutils literal notranslate"><span class="pre">httk-layered</span></code> version 1 signature
+layers (see <a class="reference internal" href="sealing.html#signature-layers"><span class="std std-ref">Signature layers</span></a>): the header line
+<code class="docutils literal notranslate"><span class="pre">{&quot;format&quot;:&quot;httk-layered&quot;,&quot;version&quot;:1,&quot;base_bytes&quot;:N}</span></code>, the exact <code class="docutils literal notranslate"><span class="pre">N</span></code> bytes of
+the original file, then one canonical JSON line per layer. Each layer body
+records</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">covers</span></code>: <code class="docutils literal notranslate"><span class="pre">{&quot;digest_algorithm&quot;:</span> <span class="pre">&quot;shake256-512&quot;,</span> <span class="pre">&quot;digest&quot;:</span> <span class="pre">hex}</span></code>, the 64-byte
+<code class="docutils literal notranslate"><span class="pre">SHAKE256(&quot;httk-layered-v1\0&quot;</span> <span class="pre">||</span> <span class="pre">uint64be(N)</span> <span class="pre">||</span> <span class="pre">base</span> <span class="pre">||</span> <span class="pre">every</span> <span class="pre">earlier</span> <span class="pre">layer</span> <span class="pre">line</span> <span class="pre">with</span> <span class="pre">its</span> <span class="pre">newline)</span></code>, so a layer pins the base and every layer before it
+in order;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">signers</span></code>: <code class="docutils literal notranslate"><span class="pre">[{role,</span> <span class="pre">key}]</span></code>, at least one, bound in signature order exactly
+as a version 2 seal binds them;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kind:</span> <span class="pre">&quot;httk-signature-layer&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">created_at</span></code>.</p></li>
+</ul>
+<p>Every signature of a layer signs
+<code class="docutils literal notranslate"><span class="pre">&quot;httk-signature-layer-v1\0&quot;</span> <span class="pre">||</span> <span class="pre">SHAKE256(&quot;httk-signature-layer-v1\0&quot;</span> <span class="pre">||</span> <span class="pre">canonical</span> <span class="pre">body,</span> <span class="pre">64)</span></code>, with any supported algorithm. Both domain tags end in
+their only NUL byte and are prefix-free with every other tag. Trust is computed
+over the signatures that can be checked here, in the base and in every layer.</p>
+</section>
+</section>
+<section id="digests">
+<h2>Digests<a class="headerlink" href="#digests" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">httk.core.digests.shake256_hex(data)</span></code> returns a 64-byte SHAKE256 digest.
+<code class="docutils literal notranslate"><span class="pre">file_digests(path)</span></code> returns the SHA-256 and SHAKE256 digests of a file from
+one read, hashing files of 8 MiB or more in two threads, and
+<code class="docutils literal notranslate"><span class="pre">file_records(root,</span> <span class="pre">shake256=True)</span></code> adds a <code class="docutils literal notranslate"><span class="pre">shake256</span></code> member to every file
+record.</p>
+</section>
+<section id="ed25519">
+<h2>Ed25519<a class="headerlink" href="#ed25519" title="Link to this heading">¶</a></h2>
+<p>The public signing functions use standard 32-byte Ed25519 private seeds:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">httk.core.crypto</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ed25519_generate_seed</span><span class="p">,</span>
+    <span class="n">ed25519_public_key</span><span class="p">,</span>
+    <span class="n">ed25519_sign</span><span class="p">,</span>
+    <span class="n">ed25519_verify</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">seed</span> <span class="o">=</span> <span class="n">ed25519_generate_seed</span><span class="p">()</span>
+<span class="n">public_key</span> <span class="o">=</span> <span class="n">ed25519_public_key</span><span class="p">(</span><span class="n">seed</span><span class="p">)</span>
+<span class="n">signature</span> <span class="o">=</span> <span class="n">ed25519_sign</span><span class="p">(</span><span class="n">seed</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"manifest digest"</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">ed25519_verify</span><span class="p">(</span><span class="n">public_key</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"manifest digest"</span><span class="p">,</span> <span class="n">signature</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">ed25519_public_key</span></code> derives a 32-byte public key from a seed.
+<code class="docutils literal notranslate"><span class="pre">ed25519_sign</span></code> returns a 64-byte RFC 8032 signature, and <code class="docutils literal notranslate"><span class="pre">ed25519_verify</span></code>
+returns whether it is valid. The default backend uses <code class="docutils literal notranslate"><span class="pre">cryptography</span></code> when it
+is installed and otherwise uses the stdlib RFC 8032 implementation.</p>
+<p>Pass <code class="docutils literal notranslate"><span class="pre">backend=&quot;pure&quot;</span></code> to force the portable implementation, or use
+<code class="docutils literal notranslate"><span class="pre">ed25519_backend_available(&quot;cryptography&quot;)</span></code> to test the optional backend.
+Installing <code class="docutils literal notranslate"><span class="pre">httk-core[default]</span></code> selects the <code class="docutils literal notranslate"><span class="pre">cryptography</span></code> dependency.</p>
+</section>
+<section id="security-boundaries-and-assessment">
+<h2>Security boundaries and assessment<a class="headerlink" href="#security-boundaries-and-assessment" title="Link to this heading">¶</a></h2>
+<p>The pure-Python backend uses variable-time integer arithmetic and branches on
+secret scalar bits. It is a portability fallback, not a constant-time private-key
+implementation. Use the accelerated backend for signing and public-key derivation
+when local timing exposure matters. Backend selection does not change seed format
+or valid signatures.</p>
+<p>Verification uses the same input policy with either backend: canonical point
+encodings, a scalar below the group order, and rejection of small-order public
+keys and signature points. This deliberately retains the portable backend’s
+stricter small-order policy. The previous accelerated path accepted an identity
+point key with an identity-point/zero-scalar signature for arbitrary messages;
+installing an optional dependency must not widen the project’s identity policy.
+The shared checks examine public inputs only; accelerated private-key operations
+still remain inside <code class="docutils literal notranslate"><span class="pre">cryptography</span></code>.</p>
+<p>The composite’s tests run the RFC 10073 Appendix E vector for
+<code class="docutils literal notranslate"><span class="pre">id-MLDSA87-Ed448-SHAKE256</span></code> (key derivation, the empty-context signature, the
+context signature through the internal entry point), flipped bytes in each
+component, stripped, swapped and mixed components, a wrong label, wrong
+lengths and the four small-order Ed448 keys.</p>
+<p>The assessment covers <code class="docutils literal notranslate"><span class="pre">httk.core.crypto</span></code>, its project manifest/seal/export
+consumers, and the signature boundary used by identity ledgers. Tests include the
+RFC known-answer vector, deterministic synthetic cross-backend signatures,
+modified messages, truncated signatures, noncanonical encodings, small-order
+points, scalar boundaries, and optional-backend selection. It does not constitute
+an independent cryptographic audit, exhaustive malformed-input corpus, or timing
+certification. Signature validity alone never establishes that a key is trusted;
+callers must retain their signer authorization and trust checks.</p>
+<p>The algorithm and decoding reference is
+<a class="reference external" href="https://www.rfc-editor.org/rfc/rfc8032">RFC 8032</a>, especially sections 5.1.3,
+5.1.7, 7.1, and 8. Backend integration follows the
+<a class="reference external" href="https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/">cryptography Ed25519 API</a>.</p>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="identity.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">Operator identity</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="plugins.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Plugins</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2026, The httk-core AUTHORS
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Cryptography</a><ul>
+<li><a class="reference internal" href="#signature-keys">Signature keys</a></li>
+<li><a class="reference internal" href="#signed-formats">Signed formats</a><ul>
+<li><a class="reference internal" href="#signature-layers">Signature layers</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#digests">Digests</a></li>
+<li><a class="reference internal" href="#ed25519">Ed25519</a></li>
+<li><a class="reference internal" href="#security-boundaries-and-assessment">Security boundaries and assessment</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="_static/documentation_options.js?v=952df46a"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="_static/copybutton.js?v=fd10adb8"></script>
+    <script src="_static/selector.js?v=d8e9b3ce"></script>
+    <script>window.HTTK_DOCS_VERSIONING = {"channel":"dev","version":"dev:develop","versionPathDepth":2};</script>
+    </body>
+</html>

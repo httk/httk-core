@@ -1,0 +1,548 @@
+httk.core.project.layers
+========================
+
+.. py:module:: httk.core.project.layers
+
+.. autoapi-nested-parse::
+
+   Signature layers: countersign a signed document without changing one byte of it.
+
+   A *layered* file keeps an original signed document, its *base*, byte for byte,
+   and appends signature layers that each countersign everything before them::
+
+       {"format":"httk-layered","version":1,"base_bytes":N}\n
+       <N bytes: the base, exactly as it was written>
+       <one canonical JSON line per layer>\n ...
+
+   One framing serves every kind of signed document: seals of every kind, release
+   records and project manifests (whose base is the original ``.jsonl.bz2``
+   bytes). A file that does not start with the header prefix
+   ``{"format":"httk-layered"`` is a plain base, which is its own base bytes; a
+   file that does start with it must parse strictly as a layered file and is
+   never reread as a plain base. The base itself is never layered.
+
+   A layer is ``{"body": {...}, "signatures": [...]}``. Its body names
+   ``kind: "httk-signature-layer"``, the ``covers`` digest
+   ``shake256("httk-layered-v1\0" || uint64be(N) || base || every earlier layer
+   line with its newline)`` (64 bytes, ``shake256-512``), the ``signers`` bound
+   like a version 2 seal (``{role, key}`` in signature order, at least one), and
+   ``created_at``. Every signature signs ``"httk-signature-layer-v1\0" ||
+   shake256("httk-signature-layer-v1\0" || canonical body, 64)``. A layer adds no
+   claims: it countersigns the statement before it, so removing outer layers
+   yields the older document, which never gains trust by it.
+
+   Parsing is strict: canonical JSON (compact, key-sorted UTF-8), no
+   duplicate members, no non-finite numbers, no unknown members and no trailing
+   data. At most :data:`MAX_LAYERS` layers of at most :data:`MAX_LAYER_BYTES`
+   each are read, and the base stays within the limit its kind passes; every
+   bound is checked before the bytes are allocated.
+
+   :func:`verify_layered` verifies the base with a verifier its kind supplies and
+   every layer itself, and computes trust over the signatures that can be checked
+   here: a document is ``valid_trusted`` when any checkable signature, in the base
+   or in a layer, is trusted, and ``unverifiable`` only when it is not otherwise
+   trusted. :func:`append_layer` adds a layer with a compare-and-swap on the exact
+   prior bytes.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   httk.core.project.layers.UNVERIFIABLE
+   httk.core.project.layers.LAYERED_FORMAT
+   httk.core.project.layers.LAYER_KIND
+   httk.core.project.layers.MAX_LAYERS
+   httk.core.project.layers.MAX_LAYER_BYTES
+   httk.core.project.layers.VALID_TRUSTED
+   httk.core.project.layers.VALID_UNKNOWN_KEY
+   httk.core.project.layers.INVALID
+
+
+Exceptions
+----------
+
+.. autoapisummary::
+
+   httk.core.project.layers.LayeredError
+   httk.core.project.layers.LayerConflictError
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   httk.core.project.layers.SignatureLayer
+   httk.core.project.layers.LayeredDocument
+   httk.core.project.layers.BaseVerdict
+   httk.core.project.layers.SignatureResult
+   httk.core.project.layers.LayeredVerification
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   httk.core.project.layers.is_layered
+   httk.core.project.layers.parse_layered
+   httk.core.project.layers.base_bytes
+   httk.core.project.layers.read_layered
+   httk.core.project.layers.read_base_bytes
+   httk.core.project.layers.covers_digest
+   httk.core.project.layers.layer_message
+   httk.core.project.layers.sign_layer
+   httk.core.project.layers.sign_layers
+   httk.core.project.layers.verify_layered
+   httk.core.project.layers.append_layer
+
+
+Module Contents
+---------------
+
+.. py:data:: UNVERIFIABLE
+   :value: 'unverifiable'
+
+
+.. py:data:: LAYERED_FORMAT
+   :value: 'httk-layered'
+
+
+.. py:data:: LAYER_KIND
+   :value: 'httk-signature-layer'
+
+
+.. py:data:: MAX_LAYERS
+   :value: 16
+
+
+.. py:data:: MAX_LAYER_BYTES
+   :value: 65536
+
+
+.. py:data:: VALID_TRUSTED
+   :value: 'valid_trusted'
+
+
+.. py:data:: VALID_UNKNOWN_KEY
+   :value: 'valid_unknown_key'
+
+
+.. py:data:: INVALID
+   :value: 'invalid'
+
+
+.. py:exception:: LayeredError
+
+   Bases: :py:obj:`ValueError`
+
+
+   A file that starts as a layered document is not a valid one, or a layer cannot be added.
+
+   It is never a reason to reread the file as a plain base.
+
+
+.. py:exception:: LayerConflictError
+
+   Bases: :py:obj:`RuntimeError`
+
+
+   The file changed since the bytes a layer was computed over were read; nothing was replaced.
+
+
+.. py:class:: SignatureLayer
+
+   One parsed signature layer.
+
+   A layer is one byte representation, its *line*: the body and the
+   signatures must be exactly what the line parses to, or the layer is
+   refused. Verification derives both from the line again.
+
+   :param body: The signed layer body: ``kind``, ``covers``, ``signers`` and ``created_at``.
+   :param signatures: The detached ``{role, key, signature}`` signatures, in signer order.
+   :param line: The exact canonical line the layer was read from, its newline included.
+
+
+   .. py:attribute:: body
+      :type:  dict[str, object]
+
+
+   .. py:attribute:: signatures
+      :type:  tuple[dict[str, object], ...]
+
+
+   .. py:attribute:: line
+      :type:  bytes
+
+
+   .. py:method:: from_line(line)
+      :classmethod:
+
+
+      Parse one layer line strictly into a layer: canonical JSON with exactly the layer members.
+
+      :param line: The exact layer line, its newline included.
+      :return: The layer the line holds.
+      :raises LayeredError: If the line is not a valid signature layer.
+
+
+
+   .. py:property:: covers
+      :type: str
+
+
+      The hex ``covers`` digest the layer records.
+
+
+   .. py:property:: signers
+      :type: tuple[dict[str, object], ...]
+
+
+      The ``{role, key}`` signers the body binds, in signature order.
+
+
+   .. py:property:: created_at
+      :type: str
+
+
+      When the layer was signed, as ``YYYY-MM-DDTHH:MM:SSZ``.
+
+
+.. py:class:: LayeredDocument
+
+   One signed document: its base bytes and the signature layers over them.
+
+   A document without layers is a plain base, whose file bytes are the base.
+
+   :param base: The exact bytes of the original document; never itself layered.
+   :param layers: The signature layers, innermost first, at most :data:`MAX_LAYERS`.
+
+
+   .. py:attribute:: base
+      :type:  bytes
+
+
+   .. py:attribute:: layers
+      :type:  tuple[SignatureLayer, ...]
+      :value: ()
+
+
+
+   .. py:property:: data
+      :type: bytes
+
+
+      The exact file bytes of this document, which are the base alone or the header, base and layer lines.
+
+
+.. py:class:: BaseVerdict
+
+   Bases: :py:obj:`Protocol`
+
+
+   What a base verifier reports: a seal's or a manifest's own signature verdict.
+
+
+   .. py:property:: verdict
+      :type: str
+
+
+      The base's verdict, one of ``valid_trusted``, ``valid_unknown_key``, ``invalid`` or ``unverifiable``.
+
+
+   .. py:property:: reason
+      :type: str
+
+
+      Why the base has its verdict.
+
+
+   .. py:property:: signers
+      :type: collections.abc.Sequence[str]
+
+
+      The ``sha256:`` fingerprints of the base signatures that verified.
+
+
+   .. py:property:: signer_algorithms
+      :type: collections.abc.Sequence[str]
+
+
+      The algorithm of each verified base signature, parallel to :attr:`signers`.
+
+
+.. py:class:: SignatureResult
+
+   What verifying the base, or one layer, established.
+
+   :param verdict: ``valid_trusted``, ``valid_unknown_key``, ``invalid`` or ``unverifiable``.
+   :param reason: Why it has its verdict.
+   :param signers: The fingerprints of the signatures that verified.
+   :param signer_algorithms: The algorithm of each verified signature, parallel to *signers*.
+   :param trusted: Whether a checkable signature is trusted under the anchors and the algorithm policy.
+
+
+   .. py:attribute:: verdict
+      :type:  str
+
+
+   .. py:attribute:: reason
+      :type:  str
+
+
+   .. py:attribute:: signers
+      :type:  tuple[str, ...]
+      :value: ()
+
+
+
+   .. py:attribute:: signer_algorithms
+      :type:  tuple[str, ...]
+      :value: ()
+
+
+
+   .. py:attribute:: trusted
+      :type:  bool
+      :value: False
+
+
+
+   .. py:method:: as_mapping()
+
+      Return this result as a JSON-compatible mapping.
+
+      :return: The verdict, reason, signers, signer algorithms and trust.
+
+
+
+.. py:class:: LayeredVerification
+
+   What verifying a layered document established: the base, each layer, and the overall verdict.
+
+   :param verdict: The overall verdict.
+   :param reason: Why the document has its overall verdict.
+   :param base: The base's result, from its kind's own verifier.
+   :param layers: Each layer's result, innermost first.
+
+
+   .. py:attribute:: verdict
+      :type:  str
+
+
+   .. py:attribute:: reason
+      :type:  str
+
+
+   .. py:attribute:: base
+      :type:  SignatureResult
+
+
+   .. py:attribute:: layers
+      :type:  tuple[SignatureResult, ...]
+      :value: ()
+
+
+
+   .. py:property:: valid
+      :type: bool
+
+
+      Whether the base and every layer verified (trusted or not).
+
+
+   .. py:property:: signers
+      :type: tuple[str, ...]
+
+
+      The fingerprints of every verified signature, base first, each signer once.
+
+
+   .. py:property:: signer_algorithms
+      :type: tuple[str, ...]
+
+
+      The algorithm of each signer in :attr:`signers`.
+
+
+   .. py:method:: as_mapping()
+
+      Return this verification as a JSON-compatible mapping.
+
+      :return: The overall verdict and reason, the base result and each layer's result.
+
+
+
+.. py:function:: is_layered(data)
+
+   Return whether *data* starts as a layered file, so it must be read as one (and never as a plain base).
+
+   :param data: The file bytes, or at least their first bytes.
+   :return: Whether the bytes start with the layered header prefix.
+
+
+.. py:function:: parse_layered(data, *, max_base_bytes = None, location = '<bytes>')
+
+   Parse the bytes of a signed file into its base and its signature layers.
+
+   Bytes that do not start with the layered header prefix are a plain base.
+   Bytes that do must be one exact header, the base it declares, and between
+   one and :data:`MAX_LAYERS` canonical layer lines of at most
+   :data:`MAX_LAYER_BYTES` each, with nothing after the last one.
+
+   :param data: The file bytes.
+   :param max_base_bytes: The largest base its kind accepts, or ``None`` for no limit.
+   :param location: Where the bytes came from, for messages.
+   :return: The parsed document.
+   :raises LayeredError: If the bytes start as a layered file but are not a valid one, or the base is too large.
+
+
+.. py:function:: base_bytes(data, *, max_base_bytes = None, location = '<bytes>')
+
+   Return the base bytes of a signed file: the bytes every binding to the document digests.
+
+   :param data: The file bytes, layered or plain.
+   :param max_base_bytes: The largest base its kind accepts, or ``None`` for no limit.
+   :param location: Where the bytes came from, for messages.
+   :return: The exact original document bytes.
+   :raises LayeredError: If the bytes are not a valid layered file, or the base is too large.
+
+
+.. py:function:: read_layered(path, *, max_base_bytes = None)
+
+   Read and strictly parse one signed file, layered or plain, within its bounds.
+
+   :param path: The file to read.
+   :param max_base_bytes: The largest base its kind accepts, or ``None`` for no limit.
+   :return: The parsed document.
+   :raises LayeredError: If the file is not a valid layered file, or exceeds a bound.
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: read_base_bytes(path, *, max_base_bytes = None)
+
+   Return the base bytes of one signed file, layered or plain.
+
+   :param path: The file to read.
+   :param max_base_bytes: The largest base its kind accepts, or ``None`` for no limit.
+   :return: The exact original document bytes.
+   :raises LayeredError: If the file is not a valid layered file, or exceeds a bound.
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: covers_digest(document)
+
+   Return the ``covers`` digest a layer appended to *document* records.
+
+   It is ``shake256("httk-layered-v1\0" || uint64be(N) || base || every layer
+   line with its newline)``, 64 bytes, in hex.
+
+   :param document: The document the new layer countersigns.
+   :return: The hex digest.
+
+
+.. py:function:: layer_message(body)
+
+   Return the exact bytes every signature of a layer with *body* signs.
+
+   :param body: The layer body.
+   :return: ``"httk-signature-layer-v1\0" || shake256("httk-signature-layer-v1\0" || canonical body, 64)``.
+
+
+.. py:function:: sign_layer(document, keys)
+
+   Sign a new layer over *document*, which it covers byte for byte.
+
+   :param document: The document to countersign, layered or plain.
+   :param keys: The signing keys, each a ``(role, key)`` pair, in signature order.
+   :return: The new layer; append it with :func:`append_layer`, or build ``LayeredDocument(base, (*layers, layer))``.
+   :raises LayeredError: If no key is given, the document already holds :data:`MAX_LAYERS` layers, or the
+       layer would be larger than :data:`MAX_LAYER_BYTES` (:func:`sign_layers` splits its signers then).
+
+
+.. py:function:: sign_layers(document, keys, *, max_layer_bytes = MAX_LAYER_BYTES)
+
+   Sign the layers that add every key's signature over *document*: one layer, or several when one is too large.
+
+   The keys are kept in order and packed greedily: each layer takes as many
+   of the next signers as fit in *max_layer_bytes*, and covers the document
+   with every earlier layer, the ones signed here included. The packing uses
+   the exact size every signer adds (its signature length is fixed by its
+   algorithm), so each key signs exactly once. Five composite signers, say,
+   need two layers.
+
+   :param document: The document to countersign, layered or plain.
+   :param keys: The signing keys, each a ``(role, key)`` pair, in signature order.
+   :param max_layer_bytes: The most bytes one new layer line may take, at most :data:`MAX_LAYER_BYTES`: a
+       caller that carries layers in an envelope of its own (a request, say) passes what that envelope leaves.
+   :return: The new layers, innermost first; append them with :func:`append_layer`, or build
+       ``LayeredDocument(base, (*layers, *new))``.
+   :raises LayeredError: If no key is given, *max_layer_bytes* is out of range, one signer alone does not fit in
+       a layer, or the document would hold more than :data:`MAX_LAYERS` layers.
+
+
+.. py:function:: verify_layered(document, base_verifier, *, trusted_keys = (), accepted_algorithms = None)
+
+   Verify a signed document: its base, every layer, and the overall verdict.
+
+   The base verifies with its kind's own reader through *base_verifier*,
+   which is handed the exact base bytes and should verify exactly those,
+   with the same anchors and policy. Every layer's ``covers``
+   must match the document before it and every checkable signature must
+   verify; a mismatch or a failing signature is ``invalid``. The document is
+   ``valid_trusted`` when any checkable signature, in the base or in a layer,
+   is trusted under *trusted_keys* and *accepted_algorithms*; a signature
+   whose algorithm cannot be checked here makes it ``unverifiable`` only when
+   it is not otherwise ``valid_trusted``. Removing outer layers yields the
+   older document, which this cannot detect without an expectation kept
+   elsewhere.
+
+   :param document: The parsed document, from :func:`read_layered` or :func:`parse_layered`.
+   :param base_verifier: Verifies the base bytes at signature level; a :class:`ValueError` makes the base invalid.
+   :param trusted_keys: Trust anchors as ``<algorithm>:`` keys or ``sha256:`` fingerprints.
+   :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+   :return: The base result, each layer's result and the overall verdict.
+
+
+.. py:function:: append_layer(path, keys, *, expected, max_base_bytes = None, root = None)
+
+   Append the signature layer of *keys* to a signed file, atomically, and only over the exact bytes *expected*.
+
+   The layer is signed over *expected*, the bytes the caller read and
+   verified; signers that do not fit in one layer are split over several
+   (:func:`sign_layers`), published together. With *root* — the project or
+   member root the caller trusts — every directory between it and *path* is
+   opened without following a link and that descriptor is kept until the
+   end, so a symlinked or replaced directory below the root is refused. The
+   new file is written to a protected temporary next to *path* (created
+   exclusively relative to the directory's descriptor, never following a
+   link, with the old file's mode), fsynced, and moved over *path* with
+   :func:`os.replace` only when *path* still holds *expected*; the directory
+   is then fsynced. The file is read back and the new layers verified; if
+   that fails, the old bytes are put back, but only while the file still
+   holds the bytes this call wrote: otherwise it is left as it is and the
+   conflict is reported. Every refusal before publication leaves the file
+   unchanged.
+
+   The compare-and-swap is not a lock, and httk takes no locks: two writers
+   racing over the same file between the final comparison and the rename
+   may lose one of their layers. That never corrupts the file nor forges
+   anything (each layer still covers exactly what precedes it), and a rerun
+   adds the lost layer again.
+
+   :param path: The signed file, plain or already layered.
+   :param keys: The signing keys, each a ``(role, key)`` pair, in signature order.
+   :param expected: The exact current file bytes the layer countersigns.
+   :param max_base_bytes: The largest base its kind accepts, or ``None`` for no limit.
+   :param root: The trusted directory below which no directory on the way to *path* may be a link, or ``None``
+       to trust *path*'s parent as named.
+   :return: The published document.
+   :raises LayeredError: If *expected* is not a valid signed file, a bound would be exceeded, no key is given,
+       or a directory below *root* is a link.
+   :raises LayerConflictError: If the file changed since *expected* was read, or while the layer was published.
+   :raises OSError: If the file cannot be written.
+
+

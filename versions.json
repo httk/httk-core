@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "project": "httk-core",
+  "url": "https://docs.httk.org/httk-core",
+  "source_commit": "a1b1cbb5f35b5d6aa579c66c42fac3e50a50b778",
+  "default": {
+    "name": "v2.1.7",
+    "path": "latest/",
+    "channel": "release"
+  },
+  "versions": [
+    {
+      "name": "v2.1.7",
+      "path": "v2.1.7/",
+      "channel": "release"
+    },
+    {
+      "name": "v2.1.5",
+      "path": "v2.1.5/",
+      "channel": "release"
+    },
+    {
+      "name": "v2.1.2",
+      "path": "v2.1.2/",
+      "channel": "release"
+    },
+    {
+      "name": "v2.1.1",
+      "path": "v2.1.1/",
+      "channel": "release"
+    },
+    {
+      "name": "v2.1.0",
+      "path": "v2.1.0/",
+      "channel": "release"
+    },
+    {
+      "name": "dev:main",
+      "path": "dev/main/",
+      "channel": "dev"
+    },
+    {
+      "name": "dev:develop",
+      "path": "dev/develop/",
+      "channel": "dev"
+    }
+  ]
+}

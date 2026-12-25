@@ -1,0 +1,1593 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../../../../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><link rel="index" title="Index" href="../../../../genindex.html"><link rel="search" title="Search" href="../../../../search.html">
+
+    <!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
+        <title>httk.core.project.upgrade - httk-core dev:main documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../../../../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../../../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+    <link rel="stylesheet" type="text/css" href="../../../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+    <link rel="stylesheet" type="text/css" href="../../../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../../../_static/selector.css?v=626bada3" />
+    <link rel="stylesheet" type="text/css" href="../../../../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+<div class="announcement">
+  <aside class="announcement-content">
+     Development documentation (dev:main) — built from the GitHub main branch; content may differ from any release. 
+  </aside>
+</div>
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../../../index.html"><div class="brand">httk-core dev:main documentation</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon no-toc" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../../../../index.html">
+  
+  <span class="sidebar-brand-text">httk-core dev:main documentation</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../../../../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../reference/index.html">Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../view_backend_pattern.html">Views and Backends</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../registry.html">Module registry</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../datastreams.html">Datastreams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../cli.html">The extensible command line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../reporting.html">Reporting and diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../plugins.html">Plugins</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../crypto.html">Cryptography</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../identity.html">Operator identity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../projects.html">Projects</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../sealing.html">Sealing and manifests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../property_definitions.html">Property definitions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../units.html">Units</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../entry_records.html">Declarative entry records</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../vectors.html">Vectors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../exactmath.html">Exact math on rationals and decimals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../credits.html">Citation credits</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/index.html">Examples</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Details</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../details/view_backend_pattern.html">Views and Backends in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../details/registry.html">Module registry in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../details/datastreams.html">Datastreams in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../details/plugins.html">Plugins in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../details/property_definitions.html">Property definitions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../details/entry_records.html">Entry records in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../details/vectors.html">Vectors in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../details/exactmath.html">Exact math in detail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../reference/autoapi/index.html">API Reference</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon no-toc" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <h1>Source code for httk.core.project.upgrade</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Signer continuity, document freshness and ``httk project upgrade``.</span>
+
+<span class="sd">An upgrade never rebuilds a signed document. It keeps the whole old document,</span>
+<span class="sd">its old signatures included, and appends a signature *layer*</span>
+<span class="sd">(:mod:`httk.core.project.layers`) signed by the *current* keys of the signers</span>
+<span class="sd">that continue it. A layer adds no claims, so it needs only that the document</span>
+<span class="sd">verifies ``valid_trusted`` at signature level; nothing is re-hashed.</span>
+
+<span class="sd">**Continuity.** A layer is signed only by</span>
+
+<span class="sd">- the project's current (pinned) key, when some verified signature of the</span>
+<span class="sd">  document is by a key of the project's *continuity set*: the pinned key and</span>
+<span class="sd">  the ``former`` keys of ``key_history``</span>
+<span class="sd">  (:func:`~httk.core.project.anchor.project_continuity_keys`);</span>
+<span class="sd">- identity X's default key, when some verified signature of the document is</span>
+<span class="sd">  by a key of X's key ring.</span>
+
+<span class="sd">Continuity is decided by key membership alone; a signature's role label is</span>
+<span class="sd">not signed in older formats and is ignored. Under an accepted-algorithm</span>
+<span class="sd">policy only a verified signature whose algorithm the policy accepts counts:</span>
+<span class="sd">a signer the policy excludes never continues, even when other signatures (an</span>
+<span class="sd">explicit anchor, say) make the document trusted. ``trusted_keys``, an explicit</span>
+<span class="sd">``--trusted-key`` and the possession of a seed never establish continuity, and</span>
+<span class="sd">a ``revoked`` project key is neither a trust anchor nor continuity. A key that</span>
+<span class="sd">two identities' rings hold, or a ring and the project's key lineage, is</span>
+<span class="sd">ambiguous and blocks continuity. So an identity never signs content that none</span>
+<span class="sd">of its keys signed.</span>
+
+<span class="sd">**Freshness.** :func:`document_freshness` classifies one document as</span>
+<span class="sd">``current``, ``upgradeable`` (some continuing signer's current key has no</span>
+<span class="sd">signature in it, the :func:`needs_layer` predicate), ``not_applicable`` (no</span>
+<span class="sd">continuing signer, or an unsigned base) or ``blocked`` (not ``valid_trusted``,</span>
+<span class="sd">ambiguous, or not readable by its kind's rules). The predicate is the same whatever the</span>
+<span class="sd">algorithm, and a layered document is current, so repeated runs never append</span>
+<span class="sd">an equivalent layer.</span>
+
+<span class="sd">**Planner.** :func:`upgrade_project` is the one planner of ``httk project</span>
+<span class="sd">upgrade``, shared by ``--check`` and execution. It covers the project seal</span>
+<span class="sd">and the project manifest itself, and every member's documents through the</span>
+<span class="sd">member handlers that provide :class:`ProjectMemberUpgrade`, each member root</span>
+<span class="sd">and document path checked to stay inside the project; anchors, the</span>
+<span class="sd">accepted-algorithm policy and continuity are passed to the handlers in one</span>
+<span class="sd">:class:`UpgradeContext`. A standalone member (a workspace outside any</span>
+<span class="sd">project) is found through :class:`ProjectMemberRoot`, and a handler with</span>
+<span class="sd">:class:`ProjectMemberDiscovery` names the members of its kind below the</span>
+<span class="sd">project root, so one never registered is reported blocked rather than</span>
+<span class="sd">silently skipped. A planner applies the same kind, subject, record-structure</span>
+<span class="sd">and project-identity checks verification does, so a document of another kind</span>
+<span class="sd">or project is blocked, and a seal whose base is unsigned is not applicable:</span>
+<span class="sd">it is never layered.</span>
+<span class="sd">"""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Collection</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Sequence</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">replace</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Protocol</span><span class="p">,</span> <span class="n">runtime_checkable</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">..crypto</span><span class="w"> </span><span class="kn">import</span> <span class="n">PrivateKey</span><span class="p">,</span> <span class="n">PublicKey</span><span class="p">,</span> <span class="n">signature_algorithm_available</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">_ring_snapshot</span><span class="p">,</span> <span class="n">identity_private_key</span><span class="p">,</span> <span class="n">local_public_keys</span><span class="p">,</span> <span class="n">resolve_identity_key</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..register.members</span><span class="w"> </span><span class="kn">import</span> <span class="n">known_project_member_kinds</span><span class="p">,</span> <span class="n">project_member_handler</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.anchor</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">PROJECT_DIRECTORY</span><span class="p">,</span>
+    <span class="n">accepted_signature_algorithms</span><span class="p">,</span>
+    <span class="n">discover_project</span><span class="p">,</span>
+    <span class="n">key_fingerprint</span><span class="p">,</span>
+    <span class="n">pinned_project_key</span><span class="p">,</span>
+    <span class="n">project_continuity_keys</span><span class="p">,</span>
+    <span class="n">project_key_history</span><span class="p">,</span>
+    <span class="n">read_project</span><span class="p">,</span>
+    <span class="n">revoked_project_keys</span><span class="p">,</span>
+    <span class="n">without_revoked_keys</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.layers</span><span class="w"> </span><span class="kn">import</span> <span class="n">LayerConflictError</span><span class="p">,</span> <span class="n">LayeredDocument</span><span class="p">,</span> <span class="n">append_layer</span><span class="p">,</span> <span class="n">read_layered</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.manifests</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">VALID_TRUSTED</span><span class="p">,</span>
+    <span class="n">VALID_UNKNOWN_KEY</span><span class="p">,</span>
+    <span class="n">_project_private_key</span><span class="p">,</span>
+    <span class="n">_read_verified_manifest</span><span class="p">,</span>
+    <span class="n">_recorded_manifest_paths</span><span class="p">,</span>
+    <span class="n">_remove_transaction_temporaries</span><span class="p">,</span>
+    <span class="n">resolve_trusted_keys</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.members</span><span class="w"> </span><span class="kn">import</span> <span class="n">project_members</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.sealing</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">MAX_SEAL_BYTES</span><span class="p">,</span>
+    <span class="n">LayeredSeal</span><span class="p">,</span>
+    <span class="n">Seal</span><span class="p">,</span>
+    <span class="n">_project_seal_problem</span><span class="p">,</span>
+    <span class="n">project_seal_path</span><span class="p">,</span>
+    <span class="n">read_layered_seal</span><span class="p">,</span>
+    <span class="n">verify_layered_seal</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">"BLOCKED"</span><span class="p">,</span>
+    <span class="s2">"CURRENT"</span><span class="p">,</span>
+    <span class="s2">"NOT_APPLICABLE"</span><span class="p">,</span>
+    <span class="s2">"ROLE_IDENTITY"</span><span class="p">,</span>
+    <span class="s2">"ROLE_PROJECT"</span><span class="p">,</span>
+    <span class="s2">"UPGRADEABLE"</span><span class="p">,</span>
+    <span class="s2">"Freshness"</span><span class="p">,</span>
+    <span class="s2">"LayerSigner"</span><span class="p">,</span>
+    <span class="s2">"ProjectMemberDiscovery"</span><span class="p">,</span>
+    <span class="s2">"ProjectMemberRoot"</span><span class="p">,</span>
+    <span class="s2">"ProjectMemberUpgrade"</span><span class="p">,</span>
+    <span class="s2">"SignerContinuity"</span><span class="p">,</span>
+    <span class="s2">"UpgradeContext"</span><span class="p">,</span>
+    <span class="s2">"UpgradeItem"</span><span class="p">,</span>
+    <span class="s2">"UpgradeReport"</span><span class="p">,</span>
+    <span class="s2">"apply_layer"</span><span class="p">,</span>
+    <span class="s2">"document_freshness"</span><span class="p">,</span>
+    <span class="s2">"needs_layer"</span><span class="p">,</span>
+    <span class="s2">"plan_seal_layer"</span><span class="p">,</span>
+    <span class="s2">"seal_signer_keys"</span><span class="p">,</span>
+    <span class="s2">"signer_continuity"</span><span class="p">,</span>
+    <span class="s2">"upgrade_context"</span><span class="p">,</span>
+    <span class="s2">"upgrade_hint"</span><span class="p">,</span>
+    <span class="s2">"upgrade_hint_needed"</span><span class="p">,</span>
+    <span class="s2">"upgrade_project"</span><span class="p">,</span>
+<span class="p">]</span>
+
+<span class="c1">#: The document carries a signature by every continuing signer's current key.</span>
+<div class="viewcode-block" id="CURRENT">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.CURRENT">[docs]</a>
+<span class="n">CURRENT</span> <span class="o">=</span> <span class="s2">"current"</span></div>
+
+<span class="c1">#: Some continuing signer's current key has no signature in the document: a layer can add it.</span>
+<div class="viewcode-block" id="UPGRADEABLE">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UPGRADEABLE">[docs]</a>
+<span class="n">UPGRADEABLE</span> <span class="o">=</span> <span class="s2">"upgradeable"</span></div>
+
+<span class="c1">#: No signer of the document continues here: nothing here may add a layer.</span>
+<div class="viewcode-block" id="NOT_APPLICABLE">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.NOT_APPLICABLE">[docs]</a>
+<span class="n">NOT_APPLICABLE</span> <span class="o">=</span> <span class="s2">"not_applicable"</span></div>
+
+<span class="c1">#: The document is not ``valid_trusted``, is ambiguous, or cannot be read by its kind's rules.</span>
+<div class="viewcode-block" id="BLOCKED">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.BLOCKED">[docs]</a>
+<span class="n">BLOCKED</span> <span class="o">=</span> <span class="s2">"blocked"</span></div>
+
+
+<span class="c1">#: The layer role of the project's key.</span>
+<div class="viewcode-block" id="ROLE_PROJECT">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.ROLE_PROJECT">[docs]</a>
+<span class="n">ROLE_PROJECT</span> <span class="o">=</span> <span class="s2">"project"</span></div>
+
+<span class="c1">#: The layer role of an identity's key.</span>
+<div class="viewcode-block" id="ROLE_IDENTITY">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.ROLE_IDENTITY">[docs]</a>
+<span class="n">ROLE_IDENTITY</span> <span class="o">=</span> <span class="s2">"identity"</span></div>
+
+
+<span class="c1">#: One signer of a layer: its role and its full canonical public key text.</span>
+<div class="viewcode-block" id="LayerSigner">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.LayerSigner">[docs]</a>
+<span class="nb">type</span> <span class="n">LayerSigner</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span></div>
+
+
+<span class="n">_MANIFEST</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">PROJECT_DIRECTORY</span><span class="si">}</span><span class="s2">/manifest.jsonl.bz2"</span>
+<span class="n">_SEAL_REMEDY</span> <span class="o">=</span> <span class="s2">"unseal it with `httk project unseal`, then seal it again with `httk project seal`"</span>
+<span class="n">_MANIFEST_REMEDY</span> <span class="o">=</span> <span class="s2">"write a new one with `httk project manifest`"</span>
+
+
+<span class="c1"># -- continuity ----------------------------------------------------------------</span>
+
+
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="viewcode-block" id="SignerContinuity">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.SignerContinuity">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">SignerContinuity</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Who may add a signature layer here: the project's key lineage and the local identities' key rings.</span>
+
+<span class="sd">    Read once per command with :func:`signer_continuity`; every key is named by its ``sha256:`` fingerprint.</span>
+
+<span class="sd">    :param project_key: The project's current (pinned) key text, or ``None`` outside a project or without a pin.</span>
+<span class="sd">    :param project_keys: The project's continuity set: the pinned key and the ``former`` keys.</span>
+<span class="sd">    :param revoked: The project's revoked keys.</span>
+<span class="sd">    :param rings: Every configured identity's key ring, by short name.</span>
+<span class="sd">    :param defaults: Every configured identity's default key text, or ``None`` when it has no usable default.</span>
+<span class="sd">    :param ambiguous: The keys several rings hold, or a ring and the project's key lineage.</span>
+<span class="sd">    :param accepted_algorithms: The project's accepted signature algorithms, or ``None`` when every one is</span>
+<span class="sd">        accepted (also outside a project): only a verified signature whose algorithm it accepts continues.</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="SignerContinuity.project_key">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.SignerContinuity.project_key">[docs]</a>
+    <span class="n">project_key</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></div>
+
+<div class="viewcode-block" id="SignerContinuity.project_keys">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.SignerContinuity.project_keys">[docs]</a>
+    <span class="n">project_keys</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span></div>
+
+<div class="viewcode-block" id="SignerContinuity.revoked">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.SignerContinuity.revoked">[docs]</a>
+    <span class="n">revoked</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span></div>
+
+<div class="viewcode-block" id="SignerContinuity.rings">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.SignerContinuity.rings">[docs]</a>
+    <span class="n">rings</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span></div>
+
+<div class="viewcode-block" id="SignerContinuity.defaults">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.SignerContinuity.defaults">[docs]</a>
+    <span class="n">defaults</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span></div>
+
+<div class="viewcode-block" id="SignerContinuity.ambiguous">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.SignerContinuity.ambiguous">[docs]</a>
+    <span class="n">ambiguous</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span></div>
+
+<div class="viewcode-block" id="SignerContinuity.accepted_algorithms">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.SignerContinuity.accepted_algorithms">[docs]</a>
+    <span class="n">accepted_algorithms</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="signer_continuity">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.signer_continuity">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">signer_continuity</span><span class="p">(</span><span class="n">project_root</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SignerContinuity</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Read the project's key lineage and the local identities' key rings, once.</span>
+
+<span class="sd">    :param project_root: The project root, or ``None`` outside any project (only the rings then count).</span>
+<span class="sd">    :return: The continuity of this project and machine.</span>
+<span class="sd">    :raises ValueError: If ``project.json``, its ``key_history`` or a key file of a configured identity is</span>
+<span class="sd">        malformed or unsafe.</span>
+<span class="sd">    """</span>
+
+    <span class="n">metadata</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span> <span class="k">if</span> <span class="n">project_root</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">read_project</span><span class="p">(</span><span class="n">project_root</span><span class="p">)</span>
+    <span class="n">pinned</span> <span class="o">=</span> <span class="n">pinned_project_key</span><span class="p">(</span><span class="n">metadata</span><span class="p">)</span>
+    <span class="n">lineage</span> <span class="o">=</span> <span class="p">{</span><span class="n">key_fingerprint</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">([</span><span class="n">pinned</span><span class="p">]</span> <span class="k">if</span> <span class="n">pinned</span> <span class="k">else</span> <span class="p">[])}</span>
+    <span class="n">lineage</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">fingerprint</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">project_key_history</span><span class="p">(</span><span class="n">metadata</span><span class="p">))</span>
+    <span class="n">snapshot</span> <span class="o">=</span> <span class="n">_ring_snapshot</span><span class="p">()</span>
+    <span class="n">rings</span> <span class="o">=</span> <span class="p">{</span><span class="n">short</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">key</span><span class="o">.</span><span class="n">fingerprint</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">ring</span><span class="p">)</span> <span class="k">for</span> <span class="n">short</span><span class="p">,</span> <span class="n">ring</span> <span class="ow">in</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">keys</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+    <span class="n">defaults</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">short</span><span class="p">:</span> <span class="nb">next</span><span class="p">((</span><span class="n">key</span><span class="o">.</span><span class="n">public_key</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">ring</span> <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">default</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span> <span class="k">for</span> <span class="n">short</span><span class="p">,</span> <span class="n">ring</span> <span class="ow">in</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">keys</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+    <span class="p">}</span>
+    <span class="n">accepted</span> <span class="o">=</span> <span class="n">accepted_signature_algorithms</span><span class="p">(</span><span class="n">metadata</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">SignerContinuity</span><span class="p">(</span>
+        <span class="n">project_key</span><span class="o">=</span><span class="n">pinned</span><span class="p">,</span>
+        <span class="n">project_keys</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">(</span><span class="n">key_fingerprint</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">project_continuity_keys</span><span class="p">(</span><span class="n">metadata</span><span class="p">)),</span>
+        <span class="n">revoked</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">(</span><span class="n">key_fingerprint</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">revoked_project_keys</span><span class="p">(</span><span class="n">metadata</span><span class="p">)),</span>
+        <span class="n">rings</span><span class="o">=</span><span class="n">rings</span><span class="p">,</span>
+        <span class="n">defaults</span><span class="o">=</span><span class="n">defaults</span><span class="p">,</span>
+        <span class="n">ambiguous</span><span class="o">=</span><span class="n">snapshot</span><span class="o">.</span><span class="n">ambiguous</span>
+        <span class="o">|</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">fingerprint</span> <span class="k">for</span> <span class="n">fingerprint</span> <span class="ow">in</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">owners</span> <span class="k">if</span> <span class="n">fingerprint</span> <span class="ow">in</span> <span class="n">lineage</span><span class="p">),</span>
+        <span class="n">accepted_algorithms</span><span class="o">=</span><span class="kc">None</span> <span class="k">if</span> <span class="n">accepted</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">accepted</span><span class="p">),</span>
+    <span class="p">)</span></div>
+
+
+
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="viewcode-block" id="Freshness">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.Freshness">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">Freshness</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""How one document stands against the current keys of its continuing signers.</span>
+
+<span class="sd">    :param status: :data:`CURRENT`, :data:`UPGRADEABLE`, :data:`NOT_APPLICABLE` or :data:`BLOCKED`.</span>
+<span class="sd">    :param reason: Why the document has its status.</span>
+<span class="sd">    :param signers: For an upgradeable document, the signers of the layer it needs, in signing order.</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="Freshness.status">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.Freshness.status">[docs]</a>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span></div>
+
+<div class="viewcode-block" id="Freshness.reason">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.Freshness.reason">[docs]</a>
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span></div>
+
+<div class="viewcode-block" id="Freshness.signers">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.Freshness.signers">[docs]</a>
+    <span class="n">signers</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">LayerSigner</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span></div>
+</div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_fingerprints</span><span class="p">(</span><span class="n">values</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return the ``sha256:`` fingerprints of key texts and fingerprints, skipping what is neither."""</span>
+
+    <span class="n">fingerprints</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">values</span><span class="p">:</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">text</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"sha256:"</span><span class="p">):</span>
+            <span class="n">fingerprints</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+            <span class="k">continue</span>
+        <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">):</span>
+            <span class="n">fingerprints</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">key_fingerprint</span><span class="p">(</span><span class="n">text</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">fingerprints</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_describe</span><span class="p">(</span><span class="n">signers</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">LayerSigner</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">role</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">key_fingerprint</span><span class="p">(</span><span class="n">key</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">role</span><span class="p">,</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">signers</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_accepted_signers</span><span class="p">(</span>
+    <span class="n">verified</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">algorithms</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">accepted</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return the fingerprints of the verified signers whose algorithm *accepted* accepts (all, without a policy).</span>
+
+<span class="sd">    A signer's algorithm is *algorithms* (parallel to *verified*) or read from</span>
+<span class="sd">    its key text; under a policy, a bare fingerprint without its algorithm</span>
+<span class="sd">    cannot be shown accepted, so it does not count.</span>
+<span class="sd">    """</span>
+
+    <span class="k">if</span> <span class="n">accepted</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_fingerprints</span><span class="p">(</span><span class="n">verified</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">algorithms</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">algorithms</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">verified</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"the signer algorithms are not parallel to the verified signers"</span><span class="p">)</span>
+    <span class="n">found</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">verified</span><span class="p">):</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+        <span class="n">algorithm</span> <span class="o">=</span> <span class="n">algorithms</span><span class="p">[</span><span class="n">index</span><span class="p">]</span> <span class="k">if</span> <span class="n">algorithms</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">algorithm</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">text</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"sha256:"</span><span class="p">):</span>
+            <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">):</span>
+                <span class="n">algorithm</span> <span class="o">=</span> <span class="n">PublicKey</span><span class="o">.</span><span class="n">from_text</span><span class="p">(</span><span class="n">text</span><span class="p">)</span><span class="o">.</span><span class="n">algorithm</span>
+        <span class="k">if</span> <span class="n">algorithm</span> <span class="ow">in</span> <span class="n">accepted</span><span class="p">:</span>
+            <span class="n">found</span> <span class="o">|=</span> <span class="n">_fingerprints</span><span class="p">([</span><span class="n">text</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">found</span>
+
+
+<div class="viewcode-block" id="document_freshness">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.document_freshness">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">document_freshness</span><span class="p">(</span>
+    <span class="n">verdict</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">verified</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="n">continuity</span><span class="p">:</span> <span class="n">SignerContinuity</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">present</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">remedy</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">algorithms</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">accepted_algorithms</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Freshness</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Classify one document from its signature-level verification against the continuing signers.</span>
+
+<span class="sd">    *verified* are the signers whose signatures verified (in the base or a</span>
+<span class="sd">    layer); *present* adds every other key that has a signature in the</span>
+<span class="sd">    document, also one this installation cannot check, so a signature by a</span>
+<span class="sd">    current key always counts as present. The document is upgradeable</span>
+<span class="sd">    (:func:`needs_layer`) when it is ``valid_trusted`` and some continuing</span>
+<span class="sd">    signer's current key — the project's pinned key, or an identity's default</span>
+<span class="sd">    key — has no signature in it.</span>
+
+<span class="sd">    Only a verified signer whose algorithm the accepted-algorithm policy</span>
+<span class="sd">    accepts continues: the policy is *accepted_algorithms*, else the</span>
+<span class="sd">    project's (:attr:`SignerContinuity.accepted_algorithms`). A signer's</span>
+<span class="sd">    algorithm is taken from *algorithms*, parallel to *verified* (as a</span>
+<span class="sd">    verification report's ``signer_algorithms`` is), or from its key text; a</span>
+<span class="sd">    bare fingerprint without its algorithm never continues under a policy.</span>
+<span class="sd">    Ambiguity and presence count every signer.</span>
+
+<span class="sd">    :param verdict: The document's overall signature-level verdict.</span>
+<span class="sd">    :param verified: Key texts or ``sha256:`` fingerprints of the signatures that verified.</span>
+<span class="sd">    :param continuity: The project's key lineage and the local key rings, from :func:`signer_continuity`.</span>
+<span class="sd">    :param present: Key texts or fingerprints of every other signature the document carries.</span>
+<span class="sd">    :param reason: Why the document has its verdict, for a blocked document's reason.</span>
+<span class="sd">    :param remedy: How to re-create the document, for one that lost trust through a revoked key.</span>
+<span class="sd">    :param algorithms: The algorithm of each verified signer, parallel to *verified*, or ``None``.</span>
+<span class="sd">    :param accepted_algorithms: The accepted-algorithm policy, or ``None`` for the continuity's.</span>
+<span class="sd">    :return: The document's freshness.</span>
+<span class="sd">    :raises ValueError: If *algorithms* is not parallel to *verified*.</span>
+<span class="sd">    """</span>
+
+    <span class="n">listed</span> <span class="o">=</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">verified</span><span class="p">]</span>
+    <span class="n">signed</span> <span class="o">=</span> <span class="n">_fingerprints</span><span class="p">(</span><span class="n">listed</span><span class="p">)</span>
+    <span class="n">policy</span> <span class="o">=</span> <span class="n">continuity</span><span class="o">.</span><span class="n">accepted_algorithms</span> <span class="k">if</span> <span class="n">accepted_algorithms</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">accepted_algorithms</span>
+    <span class="n">continuing_signed</span> <span class="o">=</span> <span class="n">_accepted_signers</span><span class="p">(</span><span class="n">listed</span><span class="p">,</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">algorithms</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">algorithms</span><span class="p">),</span> <span class="n">policy</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">verdict</span> <span class="o">!=</span> <span class="n">VALID_TRUSTED</span><span class="p">:</span>
+        <span class="n">lost</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">signed</span> <span class="o">&amp;</span> <span class="n">continuity</span><span class="o">.</span><span class="n">revoked</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">lost</span> <span class="ow">and</span> <span class="n">verdict</span> <span class="o">==</span> <span class="n">VALID_UNKNOWN_KEY</span><span class="p">:</span>
+            <span class="n">why</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"it has lost trust: no signer but the revoked project key </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lost</span><span class="p">)</span><span class="si">}</span><span class="s2"> vouched for it; "</span>
+                <span class="s2">"review it, then re-create it"</span>
+            <span class="p">)</span>
+            <span class="k">return</span> <span class="n">Freshness</span><span class="p">(</span><span class="n">BLOCKED</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">remedy</span><span class="si">}</span><span class="s2">)"</span> <span class="k">if</span> <span class="n">remedy</span> <span class="k">else</span> <span class="n">why</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Freshness</span><span class="p">(</span><span class="n">BLOCKED</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"it is </span><span class="si">{</span><span class="n">verdict</span><span class="si">}</span><span class="s2">"</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">": </span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">reason</span> <span class="k">else</span> <span class="s2">""</span><span class="p">))</span>
+    <span class="n">ambiguous</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">signed</span> <span class="o">&amp;</span> <span class="n">continuity</span><span class="o">.</span><span class="n">ambiguous</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">ambiguous</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">Freshness</span><span class="p">(</span>
+            <span class="n">BLOCKED</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"it is signed by the ambiguous key </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ambiguous</span><span class="p">)</span><span class="si">}</span><span class="s2">, which several key rings (or a key ring and "</span>
+            <span class="s2">"the project's key lineage) hold; remove it from one with `httk identity remove-key`"</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="n">signed</span> <span class="o">|</span> <span class="n">_fingerprints</span><span class="p">(</span><span class="n">present</span><span class="p">)</span>
+    <span class="n">continuing</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">LayerSigner</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">if</span> <span class="n">continuing_signed</span> <span class="o">&amp;</span> <span class="n">continuity</span><span class="o">.</span><span class="n">project_keys</span> <span class="ow">and</span> <span class="n">continuity</span><span class="o">.</span><span class="n">project_key</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">continuing</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">ROLE_PROJECT</span><span class="p">,</span> <span class="n">continuity</span><span class="o">.</span><span class="n">project_key</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">short</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">continuity</span><span class="o">.</span><span class="n">rings</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">continuing_signed</span> <span class="o">&amp;</span> <span class="n">continuity</span><span class="o">.</span><span class="n">rings</span><span class="p">[</span><span class="n">short</span><span class="p">]:</span>
+            <span class="k">continue</span>
+        <span class="n">default</span> <span class="o">=</span> <span class="n">continuity</span><span class="o">.</span><span class="n">defaults</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">short</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">default</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Freshness</span><span class="p">(</span>
+                <span class="n">BLOCKED</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"identity </span><span class="si">{</span><span class="n">short</span><span class="si">!r}</span><span class="s2"> signed it but has no usable default key; choose one with "</span>
+                <span class="sa">f</span><span class="s2">"`httk identity use-key </span><span class="si">{</span><span class="n">short</span><span class="si">}</span><span class="s2">#sha256:FINGERPRINT`"</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="n">continuing</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">ROLE_IDENTITY</span><span class="p">,</span> <span class="n">default</span><span class="p">))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">continuing</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">signed</span> <span class="o">-</span> <span class="n">continuing_signed</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Freshness</span><span class="p">(</span>
+                <span class="n">NOT_APPLICABLE</span><span class="p">,</span>
+                <span class="s2">"no signer of it whose algorithm the accepted-algorithm policy accepts is a key of this project or "</span>
+                <span class="s2">"of a local identity"</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">Freshness</span><span class="p">(</span><span class="n">NOT_APPLICABLE</span><span class="p">,</span> <span class="s2">"no signer of it is a key of this project or of a local identity"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">_role</span><span class="p">,</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">continuing</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">key_fingerprint</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="ow">in</span> <span class="n">continuity</span><span class="o">.</span><span class="n">ambiguous</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Freshness</span><span class="p">(</span>
+                <span class="n">BLOCKED</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"the current key </span><span class="si">{</span><span class="n">key_fingerprint</span><span class="p">(</span><span class="n">key</span><span class="p">)</span><span class="si">}</span><span class="s2"> is ambiguous (several key rings, or a key ring and the "</span>
+                <span class="s2">"project's key lineage, hold it); remove it from one with `httk identity remove-key`"</span><span class="p">,</span>
+            <span class="p">)</span>
+    <span class="n">missing</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">((</span><span class="n">role</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="k">for</span> <span class="n">role</span><span class="p">,</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">continuing</span> <span class="k">if</span> <span class="n">key_fingerprint</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">found</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">missing</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">Freshness</span><span class="p">(</span><span class="n">CURRENT</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"signed by the current keys (</span><span class="si">{</span><span class="n">_describe</span><span class="p">(</span><span class="n">continuing</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">Freshness</span><span class="p">(</span><span class="n">UPGRADEABLE</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"can take a layer by </span><span class="si">{</span><span class="n">_describe</span><span class="p">(</span><span class="n">missing</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">missing</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="needs_layer">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.needs_layer">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">needs_layer</span><span class="p">(</span>
+    <span class="n">verdict</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">verified</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="n">continuity</span><span class="p">:</span> <span class="n">SignerContinuity</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">present</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+    <span class="n">algorithms</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">accepted_algorithms</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return whether a ``valid_trusted`` document lacks a signature by some continuing signer's current key.</span>
+
+<span class="sd">    :param verdict: The document's overall signature-level verdict.</span>
+<span class="sd">    :param verified: Key texts or ``sha256:`` fingerprints of the signatures that verified.</span>
+<span class="sd">    :param continuity: The project's key lineage and the local key rings, from :func:`signer_continuity`.</span>
+<span class="sd">    :param present: Key texts or fingerprints of every other signature the document carries.</span>
+<span class="sd">    :param algorithms: The algorithm of each verified signer, parallel to *verified*, or ``None``.</span>
+<span class="sd">    :param accepted_algorithms: The accepted-algorithm policy, or ``None`` for the continuity's.</span>
+<span class="sd">    :return: Whether :func:`document_freshness` classifies the document :data:`UPGRADEABLE`.</span>
+<span class="sd">    :raises ValueError: If *algorithms* is not parallel to *verified*.</span>
+<span class="sd">    """</span>
+
+    <span class="n">freshness</span> <span class="o">=</span> <span class="n">document_freshness</span><span class="p">(</span>
+        <span class="n">verdict</span><span class="p">,</span>
+        <span class="n">verified</span><span class="p">,</span>
+        <span class="n">continuity</span><span class="p">,</span>
+        <span class="n">present</span><span class="o">=</span><span class="n">present</span><span class="p">,</span>
+        <span class="n">algorithms</span><span class="o">=</span><span class="n">algorithms</span><span class="p">,</span>
+        <span class="n">accepted_algorithms</span><span class="o">=</span><span class="n">accepted_algorithms</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">freshness</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">UPGRADEABLE</span></div>
+
+
+
+<div class="viewcode-block" id="upgrade_hint">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.upgrade_hint">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">upgrade_hint</span><span class="p">(</span><span class="n">program</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"httk"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the one-line hint a command prints, once, on stderr, when some document is upgradeable.</span>
+
+<span class="sd">    Only the outermost command line prints it; libraries never print or log it.</span>
+
+<span class="sd">    :param program: The command's program name.</span>
+<span class="sd">    :return: The hint text.</span>
+<span class="sd">    """</span>
+
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"hint: some documents can take current signatures; run `</span><span class="si">{</span><span class="n">program</span><span class="si">}</span><span class="s2"> project upgrade`"</span></div>
+
+
+
+<div class="viewcode-block" id="upgrade_hint_needed">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.upgrade_hint_needed">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">upgrade_hint_needed</span><span class="p">(</span>
+    <span class="n">documents</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]],</span>
+    <span class="n">continuity</span><span class="p">:</span> <span class="n">SignerContinuity</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">accepted_algorithms</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return whether the verification results a command already has show an upgradeable document.</span>
+
+<span class="sd">    Each document is its overall verdict and the fingerprints (or key texts)</span>
+<span class="sd">    of its verified signers, as a verification report lists them, optionally</span>
+<span class="sd">    followed by their algorithms (the report's ``signer_algorithms``),</span>
+<span class="sd">    compared against *continuity* read once. Under an accepted-algorithm</span>
+<span class="sd">    policy (*accepted_algorithms*, else the continuity's) a signer continues</span>
+<span class="sd">    only when its algorithm is known and accepted, as in</span>
+<span class="sd">    :func:`document_freshness`. A document whose missing current key uses an</span>
+<span class="sd">    algorithm this installation cannot check is not counted, as its signature</span>
+<span class="sd">    could be present but unverified here. Blocked and not-applicable</span>
+<span class="sd">    documents never count.</span>
+
+<span class="sd">    :param documents: ``(verdict, verified signers)`` or ``(verdict, verified signers, their algorithms)`` per</span>
+<span class="sd">        document.</span>
+<span class="sd">    :param continuity: The project's key lineage and the local key rings, from :func:`signer_continuity`.</span>
+<span class="sd">    :param accepted_algorithms: The accepted-algorithm policy, or ``None`` for the continuity's.</span>
+<span class="sd">    :return: Whether to print :func:`upgrade_hint`.</span>
+<span class="sd">    """</span>
+
+    <span class="k">for</span> <span class="n">document</span> <span class="ow">in</span> <span class="n">documents</span><span class="p">:</span>
+        <span class="n">algorithms</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">document</span><span class="p">)</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
+            <span class="n">verdict</span><span class="p">,</span> <span class="n">verified</span><span class="p">,</span> <span class="n">listed</span> <span class="o">=</span> <span class="n">document</span>
+            <span class="n">algorithms</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">listed</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">verdict</span><span class="p">,</span> <span class="n">verified</span> <span class="o">=</span> <span class="n">document</span>
+        <span class="n">signers</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">verified</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">algorithms</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">algorithms</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">signers</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="n">freshness</span> <span class="o">=</span> <span class="n">document_freshness</span><span class="p">(</span>
+            <span class="n">verdict</span><span class="p">,</span> <span class="n">signers</span><span class="p">,</span> <span class="n">continuity</span><span class="p">,</span> <span class="n">algorithms</span><span class="o">=</span><span class="n">algorithms</span><span class="p">,</span> <span class="n">accepted_algorithms</span><span class="o">=</span><span class="n">accepted_algorithms</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">freshness</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">UPGRADEABLE</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span>
+            <span class="n">signature_algorithm_available</span><span class="p">(</span><span class="n">PublicKey</span><span class="o">.</span><span class="n">from_text</span><span class="p">(</span><span class="n">key</span><span class="p">)</span><span class="o">.</span><span class="n">algorithm</span><span class="p">)</span> <span class="k">for</span> <span class="n">_role</span><span class="p">,</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">freshness</span><span class="o">.</span><span class="n">signers</span>
+        <span class="p">):</span>
+            <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">return</span> <span class="kc">False</span></div>
+
+
+
+<span class="c1"># -- the upgrade context ----------------------------------------------------------</span>
+
+
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="viewcode-block" id="UpgradeContext">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeContext">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">UpgradeContext</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Everything a planner needs, passed explicitly to every member handler.</span>
+
+<span class="sd">    :param project_root: The project root, or ``None`` for a standalone member.</span>
+<span class="sd">    :param trusted_keys: The trust anchors documents must verify ``valid_trusted`` against (never a revoked key).</span>
+<span class="sd">    :param accepted_algorithms: The project's accepted signature algorithms, or ``None`` for all.</span>
+<span class="sd">    :param continuity: The project's key lineage and the local key rings.</span>
+<span class="sd">    :param layer_root: The trusted directory layers are published below without following a link: the project</span>
+<span class="sd">        root, or a standalone member's root; ``None`` when neither is known.</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="UpgradeContext.project_root">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeContext.project_root">[docs]</a>
+    <span class="n">project_root</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span></div>
+
+<div class="viewcode-block" id="UpgradeContext.trusted_keys">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeContext.trusted_keys">[docs]</a>
+    <span class="n">trusted_keys</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span></div>
+
+<div class="viewcode-block" id="UpgradeContext.accepted_algorithms">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeContext.accepted_algorithms">[docs]</a>
+    <span class="n">accepted_algorithms</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span></div>
+
+<div class="viewcode-block" id="UpgradeContext.continuity">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeContext.continuity">[docs]</a>
+    <span class="n">continuity</span><span class="p">:</span> <span class="n">SignerContinuity</span></div>
+
+<div class="viewcode-block" id="UpgradeContext.layer_root">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeContext.layer_root">[docs]</a>
+    <span class="n">layer_root</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></div>
+
+
+<div class="viewcode-block" id="UpgradeContext.classify">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeContext.classify">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">classify</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">verdict</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">verified</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">present</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+        <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+        <span class="n">remedy</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+        <span class="n">algorithms</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Freshness</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Classify one document against this context's continuity and policy (:func:`document_freshness`).</span>
+
+<span class="sd">        :param verdict: The document's overall signature-level verdict.</span>
+<span class="sd">        :param verified: Key texts or ``sha256:`` fingerprints of the signatures that verified.</span>
+<span class="sd">        :param present: Key texts or fingerprints of every other signature the document carries.</span>
+<span class="sd">        :param reason: Why the document has its verdict.</span>
+<span class="sd">        :param remedy: How to re-create the document, should it have lost trust through a revoked key.</span>
+<span class="sd">        :param algorithms: The algorithm of each verified signer, parallel to *verified*; pass it whenever the</span>
+<span class="sd">            verification reports it, since under a policy a signer of unknown algorithm never continues.</span>
+<span class="sd">        :return: The document's freshness.</span>
+<span class="sd">        :raises ValueError: If *algorithms* is not parallel to *verified*.</span>
+<span class="sd">        """</span>
+
+        <span class="k">return</span> <span class="n">document_freshness</span><span class="p">(</span>
+            <span class="n">verdict</span><span class="p">,</span>
+            <span class="n">verified</span><span class="p">,</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">continuity</span><span class="p">,</span>
+            <span class="n">present</span><span class="o">=</span><span class="n">present</span><span class="p">,</span>
+            <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">,</span>
+            <span class="n">remedy</span><span class="o">=</span><span class="n">remedy</span><span class="p">,</span>
+            <span class="n">algorithms</span><span class="o">=</span><span class="n">algorithms</span><span class="p">,</span>
+            <span class="n">accepted_algorithms</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">accepted_algorithms</span><span class="p">,</span>
+        <span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="UpgradeContext.signing_keys">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeContext.signing_keys">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">signing_keys</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">signers</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">LayerSigner</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">PrivateKey</span><span class="p">]]:</span>
+<span class="w">        </span><span class="sd">"""Return the private keys of a layer's signers: the project's pinned seed, an identity's default key.</span>
+
+<span class="sd">        :param signers: The layer's ``(role, key text)`` signers, as :class:`Freshness` names them.</span>
+<span class="sd">        :return: ``(role, key)`` pairs, in order.</span>
+<span class="sd">        :raises ValueError: If a key is not the current key of a continuing signer, or cannot sign here.</span>
+<span class="sd">        """</span>
+
+        <span class="n">keys</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">PrivateKey</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">role</span><span class="p">,</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">signers</span><span class="p">:</span>
+            <span class="n">key</span><span class="p">:</span> <span class="n">PrivateKey</span> <span class="o">|</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">role</span> <span class="o">==</span> <span class="n">ROLE_PROJECT</span> <span class="ow">and</span> <span class="n">text</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">continuity</span><span class="o">.</span><span class="n">project_key</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">project_root</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">key</span> <span class="o">=</span> <span class="n">_project_private_key</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">project_root</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">role</span> <span class="o">==</span> <span class="n">ROLE_IDENTITY</span> <span class="ow">and</span> <span class="n">text</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">continuity</span><span class="o">.</span><span class="n">defaults</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+                <span class="n">short</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">default</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">continuity</span><span class="o">.</span><span class="n">defaults</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">default</span> <span class="o">==</span> <span class="n">text</span><span class="p">)</span>
+                <span class="n">selected</span> <span class="o">=</span> <span class="n">resolve_identity_key</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">short</span><span class="si">}</span><span class="s2">#</span><span class="si">{</span><span class="n">key_fingerprint</span><span class="p">(</span><span class="n">text</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">signing</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+                <span class="n">key</span> <span class="o">=</span> <span class="n">identity_private_key</span><span class="p">(</span><span class="n">selected</span><span class="o">.</span><span class="n">seed_path</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">role</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">key_fingerprint</span><span class="p">(</span><span class="n">text</span><span class="p">)</span><span class="si">}</span><span class="s2"> is not the current key of a continuing signer"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">key</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">signature_algorithm_available</span><span class="p">(</span><span class="n">key</span><span class="o">.</span><span class="n">algorithm</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"the </span><span class="si">{</span><span class="n">role</span><span class="si">}</span><span class="s2"> key </span><span class="si">{</span><span class="n">key_fingerprint</span><span class="p">(</span><span class="n">text</span><span class="p">)</span><span class="si">}</span><span class="s2"> cannot sign on this machine"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">public_key</span><span class="o">.</span><span class="n">text</span> <span class="o">!=</span> <span class="n">text</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"the </span><span class="si">{</span><span class="n">role</span><span class="si">}</span><span class="s2"> seed here does not hold the key </span><span class="si">{</span><span class="n">key_fingerprint</span><span class="p">(</span><span class="n">text</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="n">keys</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">role</span><span class="p">,</span> <span class="n">key</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">keys</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="upgrade_context">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.upgrade_context">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">upgrade_context</span><span class="p">(</span>
+    <span class="n">project_root</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">trusted_keys</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(),</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UpgradeContext</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Build the context of one upgrade run: anchors, policy and continuity, read once.</span>
+
+<span class="sd">    The anchors are the project's (its pinned and former keys and</span>
+<span class="sd">    ``trusted_keys``), the explicit *trusted_keys* and the local identities'</span>
+<span class="sd">    keys, without any key the project revoked; the policy is the project's</span>
+<span class="sd">    ``accepted_signature_algorithms``.</span>
+
+<span class="sd">    :param project_root: The project root, or ``None`` for a standalone member.</span>
+<span class="sd">    :param trusted_keys: Explicit trust anchors: keys, ``sha256:`` fingerprints, or ``*.pub`` files.</span>
+<span class="sd">    :return: The context.</span>
+<span class="sd">    :raises ValueError: If an anchor, ``project.json`` or a key ring is malformed.</span>
+<span class="sd">    """</span>
+
+    <span class="n">root</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">project_root</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">Path</span><span class="p">(</span><span class="n">project_root</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+    <span class="n">metadata</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span> <span class="k">if</span> <span class="n">root</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">read_project</span><span class="p">(</span><span class="n">root</span><span class="p">)</span>
+    <span class="n">anchors</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">resolve_trusted_keys</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">trusted_keys</span><span class="o">=</span><span class="n">trusted_keys</span><span class="p">))</span>
+    <span class="n">anchors</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">key</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">local_public_keys</span><span class="p">()</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">anchors</span><span class="p">)</span>
+    <span class="n">accepted</span> <span class="o">=</span> <span class="n">accepted_signature_algorithms</span><span class="p">(</span><span class="n">metadata</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">UpgradeContext</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">without_revoked_keys</span><span class="p">(</span><span class="n">metadata</span><span class="p">,</span> <span class="n">anchors</span><span class="p">),</span> <span class="n">accepted</span><span class="p">,</span> <span class="n">signer_continuity</span><span class="p">(</span><span class="n">root</span><span class="p">),</span> <span class="n">root</span><span class="p">)</span></div>
+
+
+
+<span class="c1"># -- documents ----------------------------------------------------------------------</span>
+
+
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="viewcode-block" id="UpgradeItem">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeItem">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">UpgradeItem</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""One signed document an upgrade covers, and how it stands.</span>
+
+<span class="sd">    :param kind: What the document is: ``project-seal``, ``manifest``, or a kind a member handler names.</span>
+<span class="sd">    :param path: The document's absolute path.</span>
+<span class="sd">    :param status: :data:`CURRENT`, :data:`UPGRADEABLE`, :data:`NOT_APPLICABLE` or :data:`BLOCKED`.</span>
+<span class="sd">    :param reason: Why it has its status, or what was done.</span>
+<span class="sd">    :param signers: For an upgradeable document, the signers of the layer it needs.</span>
+<span class="sd">    :param expected_sha256: The SHA-256 of the exact file bytes it was classified from; a layer is added only</span>
+<span class="sd">        while the file still holds them.</span>
+<span class="sd">    :param member: The member's relpath below the project root, for a member's document.</span>
+<span class="sd">    :param subject: A handler's own name for the document (a job key, say), or empty.</span>
+<span class="sd">    :param layered: Whether the file it was classified from already carries signature layers.</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="UpgradeItem.kind">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeItem.kind">[docs]</a>
+    <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span></div>
+
+<div class="viewcode-block" id="UpgradeItem.path">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeItem.path">[docs]</a>
+    <span class="n">path</span><span class="p">:</span> <span class="n">Path</span></div>
+
+<div class="viewcode-block" id="UpgradeItem.status">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeItem.status">[docs]</a>
+    <span class="n">status</span><span class="p">:</span> <span class="nb">str</span></div>
+
+<div class="viewcode-block" id="UpgradeItem.reason">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeItem.reason">[docs]</a>
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span></div>
+
+<div class="viewcode-block" id="UpgradeItem.signers">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeItem.signers">[docs]</a>
+    <span class="n">signers</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">LayerSigner</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span></div>
+
+<div class="viewcode-block" id="UpgradeItem.expected_sha256">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeItem.expected_sha256">[docs]</a>
+    <span class="n">expected_sha256</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></div>
+
+<div class="viewcode-block" id="UpgradeItem.member">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeItem.member">[docs]</a>
+    <span class="n">member</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></div>
+
+<div class="viewcode-block" id="UpgradeItem.subject">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeItem.subject">[docs]</a>
+    <span class="n">subject</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span></div>
+
+<div class="viewcode-block" id="UpgradeItem.layered">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeItem.layered">[docs]</a>
+    <span class="n">layered</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></div>
+
+
+<div class="viewcode-block" id="UpgradeItem.as_mapping">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeItem.as_mapping">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">as_mapping</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Return the item as a JSON-compatible mapping.</span>
+
+<span class="sd">        :return: The kind, path, status, reason, signers (role and fingerprint), member and subject.</span>
+<span class="sd">        """</span>
+
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="s2">"kind"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span>
+            <span class="s2">"path"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="p">),</span>
+            <span class="s2">"status"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="p">,</span>
+            <span class="s2">"reason"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">reason</span><span class="p">,</span>
+            <span class="s2">"signers"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"role"</span><span class="p">:</span> <span class="n">role</span><span class="p">,</span> <span class="s2">"fingerprint"</span><span class="p">:</span> <span class="n">key_fingerprint</span><span class="p">(</span><span class="n">key</span><span class="p">)}</span> <span class="k">for</span> <span class="n">role</span><span class="p">,</span> <span class="n">key</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">signers</span><span class="p">],</span>
+            <span class="s2">"member"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">member</span><span class="p">,</span>
+            <span class="s2">"subject"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject</span><span class="p">,</span>
+        <span class="p">}</span></div>
+</div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_item</span><span class="p">(</span>
+    <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">freshness</span><span class="p">:</span> <span class="n">Freshness</span><span class="p">,</span> <span class="n">document</span><span class="p">:</span> <span class="n">LayeredDocument</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">member</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="nb">str</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UpgradeItem</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">UpgradeItem</span><span class="p">(</span>
+        <span class="n">kind</span><span class="p">,</span>
+        <span class="n">path</span><span class="p">,</span>
+        <span class="n">freshness</span><span class="o">.</span><span class="n">status</span><span class="p">,</span>
+        <span class="n">freshness</span><span class="o">.</span><span class="n">reason</span><span class="p">,</span>
+        <span class="n">freshness</span><span class="o">.</span><span class="n">signers</span><span class="p">,</span>
+        <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">document</span><span class="o">.</span><span class="n">data</span><span class="p">)</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">(),</span>
+        <span class="n">member</span><span class="p">,</span>
+        <span class="n">subject</span><span class="p">,</span>
+        <span class="nb">bool</span><span class="p">(</span><span class="n">document</span><span class="o">.</span><span class="n">layers</span><span class="p">),</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_layer_keys</span><span class="p">(</span><span class="n">document</span><span class="p">:</span> <span class="n">LayeredDocument</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+    <span class="k">return</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">signer</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key"</span><span class="p">))</span> <span class="k">for</span> <span class="n">layer</span> <span class="ow">in</span> <span class="n">document</span><span class="o">.</span><span class="n">layers</span> <span class="k">for</span> <span class="n">signer</span> <span class="ow">in</span> <span class="n">layer</span><span class="o">.</span><span class="n">signers</span><span class="p">]</span>
+
+
+<div class="viewcode-block" id="seal_signer_keys">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.seal_signer_keys">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">seal_signer_keys</span><span class="p">(</span><span class="n">seal</span><span class="p">:</span> <span class="n">LayeredSeal</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return the key text of every signature a seal file carries, in its base and its layers.</span>
+
+<span class="sd">    :param seal: The seal, read with :func:`~httk.core.project.sealing.read_layered_seal`.</span>
+<span class="sd">    :return: The key texts, checkable here or not.</span>
+<span class="sd">    """</span>
+
+    <span class="n">base</span> <span class="o">=</span> <span class="n">seal</span><span class="o">.</span><span class="n">seal</span>
+    <span class="n">entries</span> <span class="o">=</span> <span class="n">base</span><span class="o">.</span><span class="n">signers</span> <span class="k">if</span> <span class="n">base</span><span class="o">.</span><span class="n">format_version</span> <span class="o">&gt;=</span> <span class="mi">2</span> <span class="k">else</span> <span class="n">base</span><span class="o">.</span><span class="n">signatures</span>
+    <span class="k">return</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key"</span><span class="p">))</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">]</span> <span class="o">+</span> <span class="n">_layer_keys</span><span class="p">(</span><span class="n">seal</span><span class="o">.</span><span class="n">document</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="plan_seal_layer">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.plan_seal_layer">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">plan_seal_layer</span><span class="p">(</span>
+    <span class="n">path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="n">context</span><span class="p">:</span> <span class="n">UpgradeContext</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">member</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">subject</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">max_base_bytes</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">MAX_SEAL_BYTES</span><span class="p">,</span>
+    <span class="n">remedy</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">check</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Seal</span><span class="p">],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UpgradeItem</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Classify one seal file, of any seal kind and version, plain or layered, at signature level.</span>
+
+<span class="sd">    *check* applies the inexpensive checks verification applies to a seal of</span>
+<span class="sd">    this kind — its kind, its subject, its record structure, the project it</span>
+<span class="sd">    names — without hashing any tree; a seal it finds a problem with is</span>
+<span class="sd">    :data:`BLOCKED`, so a seal of another kind or subject dropped in place is</span>
+<span class="sd">    never layered. A seal whose base is unsigned is :data:`NOT_APPLICABLE`:</span>
+<span class="sd">    it has no signer to continue, and a layer never signs a seal nobody signed</span>
+<span class="sd">    (see :func:`~httk.core.project.sealing.release_authorities`).</span>
+
+<span class="sd">    :param path: The seal file.</span>
+<span class="sd">    :param context: The upgrade context.</span>
+<span class="sd">    :param kind: The document kind to report.</span>
+<span class="sd">    :param member: The member's relpath, for a member's document.</span>
+<span class="sd">    :param subject: A handler's own name for the document.</span>
+<span class="sd">    :param max_base_bytes: The largest seal its kind accepts.</span>
+<span class="sd">    :param remedy: How to re-create the seal, should it have lost trust through a revoked key.</span>
+<span class="sd">    :param check: Returns why the parsed seal is not the expected seal of this kind and subject, or ``None``.</span>
+<span class="sd">    :return: The seal's item; an unreadable seal is :data:`BLOCKED`.</span>
+<span class="sd">    """</span>
+
+    <span class="n">location</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">layered</span> <span class="o">=</span> <span class="n">read_layered_seal</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">max_base_bytes</span><span class="o">=</span><span class="n">max_base_bytes</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">UpgradeItem</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">BLOCKED</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"it cannot be read: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">member</span><span class="o">=</span><span class="n">member</span><span class="p">,</span> <span class="n">subject</span><span class="o">=</span><span class="n">subject</span><span class="p">)</span>
+    <span class="n">blocked</span> <span class="o">=</span> <span class="n">check</span><span class="p">(</span><span class="n">layered</span><span class="o">.</span><span class="n">seal</span><span class="p">)</span> <span class="k">if</span> <span class="n">check</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">blocked</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">UpgradeItem</span><span class="p">(</span>
+            <span class="n">kind</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">BLOCKED</span><span class="p">,</span> <span class="n">blocked</span><span class="p">,</span> <span class="n">member</span><span class="o">=</span><span class="n">member</span><span class="p">,</span> <span class="n">subject</span><span class="o">=</span><span class="n">subject</span><span class="p">,</span> <span class="n">layered</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">layered</span><span class="o">.</span><span class="n">document</span><span class="o">.</span><span class="n">layers</span><span class="p">)</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">layered</span><span class="o">.</span><span class="n">seal</span><span class="o">.</span><span class="n">signatures</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">layered</span><span class="o">.</span><span class="n">seal</span><span class="o">.</span><span class="n">signers</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">UpgradeItem</span><span class="p">(</span>
+            <span class="n">kind</span><span class="p">,</span>
+            <span class="n">location</span><span class="p">,</span>
+            <span class="n">NOT_APPLICABLE</span><span class="p">,</span>
+            <span class="s2">"its base is unsigned, and a layer never signs a seal nobody signed"</span><span class="p">,</span>
+            <span class="n">member</span><span class="o">=</span><span class="n">member</span><span class="p">,</span>
+            <span class="n">subject</span><span class="o">=</span><span class="n">subject</span><span class="p">,</span>
+            <span class="n">layered</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">layered</span><span class="o">.</span><span class="n">document</span><span class="o">.</span><span class="n">layers</span><span class="p">),</span>
+        <span class="p">)</span>
+    <span class="n">verification</span> <span class="o">=</span> <span class="n">verify_layered_seal</span><span class="p">(</span>
+        <span class="n">layered</span><span class="p">,</span> <span class="n">trusted_keys</span><span class="o">=</span><span class="n">context</span><span class="o">.</span><span class="n">trusted_keys</span><span class="p">,</span> <span class="n">accepted_algorithms</span><span class="o">=</span><span class="n">context</span><span class="o">.</span><span class="n">accepted_algorithms</span>
+    <span class="p">)</span>
+    <span class="n">freshness</span> <span class="o">=</span> <span class="n">context</span><span class="o">.</span><span class="n">classify</span><span class="p">(</span>
+        <span class="n">verification</span><span class="o">.</span><span class="n">verdict</span><span class="p">,</span>
+        <span class="n">verification</span><span class="o">.</span><span class="n">signers</span><span class="p">,</span>
+        <span class="n">present</span><span class="o">=</span><span class="n">seal_signer_keys</span><span class="p">(</span><span class="n">layered</span><span class="p">),</span>
+        <span class="n">reason</span><span class="o">=</span><span class="n">verification</span><span class="o">.</span><span class="n">reason</span><span class="p">,</span>
+        <span class="n">remedy</span><span class="o">=</span><span class="n">remedy</span><span class="p">,</span>
+        <span class="n">algorithms</span><span class="o">=</span><span class="n">verification</span><span class="o">.</span><span class="n">signer_algorithms</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">_item</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">freshness</span><span class="p">,</span> <span class="n">layered</span><span class="o">.</span><span class="n">document</span><span class="p">,</span> <span class="n">member</span><span class="o">=</span><span class="n">member</span><span class="p">,</span> <span class="n">subject</span><span class="o">=</span><span class="n">subject</span><span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_plan_manifest</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">context</span><span class="p">:</span> <span class="n">UpgradeContext</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UpgradeItem</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Classify the project manifest, plain or layered, at signature level, after its project check."""</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="n">_read_verified_manifest</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">context</span><span class="o">.</span><span class="n">trusted_keys</span><span class="p">,</span> <span class="n">context</span><span class="o">.</span><span class="n">accepted_algorithms</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">UpgradeItem</span><span class="p">(</span><span class="s2">"manifest"</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">BLOCKED</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"it cannot be read: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">found</span><span class="o">.</span><span class="n">problem</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">UpgradeItem</span><span class="p">(</span><span class="s2">"manifest"</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">BLOCKED</span><span class="p">,</span> <span class="n">found</span><span class="o">.</span><span class="n">problem</span><span class="p">,</span> <span class="n">layered</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">found</span><span class="o">.</span><span class="n">document</span><span class="o">.</span><span class="n">layers</span><span class="p">))</span>
+    <span class="n">freshness</span> <span class="o">=</span> <span class="n">context</span><span class="o">.</span><span class="n">classify</span><span class="p">(</span>
+        <span class="n">found</span><span class="o">.</span><span class="n">verification</span><span class="o">.</span><span class="n">verdict</span><span class="p">,</span>
+        <span class="n">found</span><span class="o">.</span><span class="n">verification</span><span class="o">.</span><span class="n">signers</span><span class="p">,</span>
+        <span class="n">present</span><span class="o">=</span><span class="n">found</span><span class="o">.</span><span class="n">signer_keys</span><span class="p">,</span>
+        <span class="n">reason</span><span class="o">=</span><span class="n">found</span><span class="o">.</span><span class="n">verification</span><span class="o">.</span><span class="n">reason</span><span class="p">,</span>
+        <span class="n">remedy</span><span class="o">=</span><span class="n">_MANIFEST_REMEDY</span><span class="p">,</span>
+        <span class="n">algorithms</span><span class="o">=</span><span class="n">found</span><span class="o">.</span><span class="n">verification</span><span class="o">.</span><span class="n">signer_algorithms</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">_item</span><span class="p">(</span><span class="s2">"manifest"</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">freshness</span><span class="p">,</span> <span class="n">found</span><span class="o">.</span><span class="n">document</span><span class="p">,</span> <span class="n">member</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">subject</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="apply_layer">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.apply_layer">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">apply_layer</span><span class="p">(</span>
+    <span class="n">item</span><span class="p">:</span> <span class="n">UpgradeItem</span><span class="p">,</span>
+    <span class="n">context</span><span class="p">:</span> <span class="n">UpgradeContext</span><span class="p">,</span>
+    <span class="n">replan</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">UpgradeItem</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">max_base_bytes</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">root</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UpgradeItem</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Add the layer an upgradeable item needs, then classify the document again.</span>
+
+<span class="sd">    The file is reread and must still hold the exact bytes the item was</span>
+<span class="sd">    classified from; the layer is signed by the item's signers over them</span>
+<span class="sd">    (split over several layers when they do not fit in one) and published</span>
+<span class="sd">    with :func:`~httk.core.project.layers.append_layer`, by a protected,</span>
+<span class="sd">    fsynced temporary file and a compare-and-swap :func:`os.replace`, every</span>
+<span class="sd">    directory below *root* opened without following a link. The document must</span>
+<span class="sd">    then classify :data:`CURRENT`. Anything else leaves the item</span>
+<span class="sd">    :data:`BLOCKED`, naming why.</span>
+
+<span class="sd">    :param item: The item, as a planner returned it.</span>
+<span class="sd">    :param context: The upgrade context.</span>
+<span class="sd">    :param replan: Classifies the document again after the layer was added.</span>
+<span class="sd">    :param max_base_bytes: The largest base the document's kind accepts.</span>
+<span class="sd">    :param root: The trusted directory below which no directory on the way to the document may be a link; by</span>
+<span class="sd">        default the context's :attr:`~UpgradeContext.layer_root` (the project root, or a standalone member's</span>
+<span class="sd">        root), else its project root. Without any, the document's parent directory is trusted as named.</span>
+<span class="sd">    :return: The item after the attempt.</span>
+<span class="sd">    """</span>
+
+    <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">UPGRADEABLE</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">item</span>
+    <span class="n">anchor</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">root</span> <span class="k">if</span> <span class="n">root</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">context</span><span class="o">.</span><span class="n">layer_root</span> <span class="k">if</span> <span class="n">context</span><span class="o">.</span><span class="n">layer_root</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">context</span><span class="o">.</span><span class="n">project_root</span>
+    <span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">data</span> <span class="o">=</span> <span class="n">read_layered</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">max_base_bytes</span><span class="o">=</span><span class="n">max_base_bytes</span><span class="p">)</span><span class="o">.</span><span class="n">data</span>
+        <span class="k">if</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span> <span class="o">!=</span> <span class="n">item</span><span class="o">.</span><span class="n">expected_sha256</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">BLOCKED</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="s2">"it changed since it was checked; rerun the upgrade"</span><span class="p">)</span>
+        <span class="n">append_layer</span><span class="p">(</span>
+            <span class="n">item</span><span class="o">.</span><span class="n">path</span><span class="p">,</span>
+            <span class="n">context</span><span class="o">.</span><span class="n">signing_keys</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">signers</span><span class="p">),</span>
+            <span class="n">expected</span><span class="o">=</span><span class="n">data</span><span class="p">,</span>
+            <span class="n">max_base_bytes</span><span class="o">=</span><span class="n">max_base_bytes</span><span class="p">,</span>
+            <span class="n">root</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="n">LayerConflictError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">BLOCKED</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="sa">f</span><span class="s2">"it changed while the layer was added (</span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">); rerun the upgrade"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">BLOCKED</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="sa">f</span><span class="s2">"the layer could not be added: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">after</span> <span class="o">=</span> <span class="n">replan</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">after</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">CURRENT</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">after</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">BLOCKED</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="sa">f</span><span class="s2">"after the layer it is </span><span class="si">{</span><span class="n">after</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">after</span><span class="o">.</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">after</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="sa">f</span><span class="s2">"added a layer by </span><span class="si">{</span><span class="n">_describe</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">signers</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span></div>
+
+
+
+<span class="c1"># -- member capabilities --------------------------------------------------------------</span>
+
+
+<span class="nd">@runtime_checkable</span>
+<div class="viewcode-block" id="ProjectMemberUpgrade">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.ProjectMemberUpgrade">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ProjectMemberUpgrade</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The optional capability of a member handler to plan and apply the upgrade of its own documents.</span>
+
+<span class="sd">    ``httk project upgrade`` needs it (beyond</span>
+<span class="sd">    :class:`~httk.core.project.members.ProjectMemberHandler`) for every</span>
+<span class="sd">    member; a member whose handler lacks it is reported blocked, naming its</span>
+<span class="sd">    distribution as too old. Core checks that the member root and every</span>
+<span class="sd">    returned path stay inside the project.</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="ProjectMemberUpgrade.plan_upgrade">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.ProjectMemberUpgrade.plan_upgrade">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">plan_upgrade</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">member_root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">context</span><span class="p">:</span> <span class="n">UpgradeContext</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">UpgradeItem</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Classify every signed document of this member; change nothing.</span>
+
+<span class="sd">        Typically each document is classified with :func:`~httk.core.project.upgrade.plan_seal_layer`, or</span>
+<span class="sd">        with :meth:`UpgradeContext.classify` over its own verification.</span>
+
+<span class="sd">        :param member_root: This member's root directory.</span>
+<span class="sd">        :param context: The anchors, the policy and the continuity to classify against.</span>
+<span class="sd">        :return: One item per signed document.</span>
+<span class="sd">        """</span>
+
+        <span class="o">...</span></div>
+
+
+<div class="viewcode-block" id="ProjectMemberUpgrade.apply_upgrade">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.ProjectMemberUpgrade.apply_upgrade">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">apply_upgrade</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">member_root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">item</span><span class="p">:</span> <span class="n">UpgradeItem</span><span class="p">,</span> <span class="n">context</span><span class="p">:</span> <span class="n">UpgradeContext</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UpgradeItem</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Add the layer one upgradeable item of this member needs, by the member's own rules.</span>
+
+<span class="sd">        A document the member writes itself may use :func:`~httk.core.project.upgrade.apply_layer`; one</span>
+<span class="sd">        another owner writes is layered through that owner.</span>
+
+<span class="sd">        :param member_root: This member's root directory.</span>
+<span class="sd">        :param item: One upgradeable item :meth:`plan_upgrade` returned.</span>
+<span class="sd">        :param context: The same context.</span>
+<span class="sd">        :return: The item afterwards: :data:`CURRENT`, or :data:`BLOCKED` naming why.</span>
+<span class="sd">        """</span>
+
+        <span class="o">...</span></div>
+</div>
+
+
+
+<span class="nd">@runtime_checkable</span>
+<div class="viewcode-block" id="ProjectMemberRoot">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.ProjectMemberRoot">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ProjectMemberRoot</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The optional capability of a member handler to find a standalone member outside any project.</span>
+
+<span class="sd">    ``httk project upgrade PATH`` outside a project asks every installed</span>
+<span class="sd">    handler with this capability, and upgrades the member it finds alone,</span>
+<span class="sd">    through its :class:`ProjectMemberUpgrade` capability.</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="ProjectMemberRoot.standalone_member_root">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.ProjectMemberRoot.standalone_member_root">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">standalone_member_root</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">start</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the root of the member of this kind at or above *start*, or ``None``.</span>
+
+<span class="sd">        :param start: Where to search from.</span>
+<span class="sd">        :return: The member root, or ``None`` when there is none.</span>
+<span class="sd">        """</span>
+
+        <span class="o">...</span></div>
+</div>
+
+
+
+<span class="nd">@runtime_checkable</span>
+<div class="viewcode-block" id="ProjectMemberDiscovery">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.ProjectMemberDiscovery">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ProjectMemberDiscovery</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The optional capability of a member handler to find the members of its kind below a project root.</span>
+
+<span class="sd">    ``httk project upgrade`` asks every installed handler with this</span>
+<span class="sd">    capability, and reports each member it finds that the project never</span>
+<span class="sd">    registered as :data:`BLOCKED`, naming the remedy, rather than skipping</span>
+<span class="sd">    its documents silently. A handler without it is not asked.</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="ProjectMemberDiscovery.discover_member_roots">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.ProjectMemberDiscovery.discover_member_roots">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">discover_member_roots</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">project_root</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Return the root of every member of this kind below *project_root*, registered or not.</span>
+
+<span class="sd">        :param project_root: The project root.</span>
+<span class="sd">        :return: The member roots found.</span>
+<span class="sd">        """</span>
+
+        <span class="o">...</span></div>
+</div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_too_old</span><span class="p">(</span><span class="n">handler</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="n">parts</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="n">handler</span><span class="p">)</span><span class="o">.</span><span class="vm">__module__</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
+    <span class="n">distribution</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"httk-</span><span class="si">{</span><span class="n">parts</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">parts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"httk"</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="n">parts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">distribution</span><span class="si">}</span><span class="s2"> is too old to upgrade its documents; upgrade it"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_contained</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">path</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">root</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+
+<span class="nb">type</span> <span class="n">_Applier</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">UpgradeItem</span><span class="p">],</span> <span class="n">UpgradeItem</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_plan_member</span><span class="p">(</span>
+    <span class="n">handler</span><span class="p">:</span> <span class="nb">object</span><span class="p">,</span> <span class="n">member_root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">context</span><span class="p">:</span> <span class="n">UpgradeContext</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">relpath</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">UpgradeItem</span><span class="p">,</span> <span class="n">_Applier</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""Plan one member's documents through its handler, every path checked to stay inside the member."""</span>
+
+    <span class="n">location</span> <span class="o">=</span> <span class="n">member_root</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">handler</span><span class="p">,</span> <span class="n">ProjectMemberUpgrade</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">[(</span><span class="n">UpgradeItem</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">BLOCKED</span><span class="p">,</span> <span class="n">_too_old</span><span class="p">(</span><span class="n">handler</span><span class="p">),</span> <span class="n">member</span><span class="o">=</span><span class="n">relpath</span><span class="p">),</span> <span class="kc">None</span><span class="p">)]</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">items</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">handler</span><span class="o">.</span><span class="n">plan_upgrade</span><span class="p">(</span><span class="n">member_root</span><span class="p">,</span> <span class="n">context</span><span class="p">))</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[(</span><span class="n">UpgradeItem</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">BLOCKED</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"its documents cannot be planned: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">member</span><span class="o">=</span><span class="n">relpath</span><span class="p">),</span> <span class="kc">None</span><span class="p">)]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">apply</span><span class="p">(</span><span class="n">item</span><span class="p">:</span> <span class="n">UpgradeItem</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UpgradeItem</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">handler</span><span class="o">.</span><span class="n">apply_upgrade</span><span class="p">(</span><span class="n">member_root</span><span class="p">,</span> <span class="n">item</span><span class="p">,</span> <span class="n">context</span><span class="p">),</span> <span class="n">member</span><span class="o">=</span><span class="n">relpath</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">BLOCKED</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="sa">f</span><span class="s2">"the layer could not be added: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="n">planned</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">UpgradeItem</span><span class="p">,</span> <span class="n">_Applier</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">items</span><span class="p">:</span>
+        <span class="n">item</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">member</span><span class="o">=</span><span class="n">relpath</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_contained</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">member_root</span><span class="p">):</span>
+            <span class="n">planned</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">replace</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">BLOCKED</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="s2">"it lies outside its member"</span><span class="p">,</span> <span class="n">signers</span><span class="o">=</span><span class="p">()),</span> <span class="kc">None</span><span class="p">))</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">planned</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">item</span><span class="p">,</span> <span class="n">apply</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">planned</span>
+
+
+<span class="c1"># -- the planner ------------------------------------------------------------------------</span>
+
+
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="viewcode-block" id="UpgradeReport">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeReport">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">UpgradeReport</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What one ``httk project upgrade`` run found, or did.</span>
+
+<span class="sd">    :param root: The project root, or the standalone member's root.</span>
+<span class="sd">    :param items: Every signed document covered, members' first, then the project seal and the manifest.</span>
+<span class="sd">    :param check: Whether this was a ``--check`` run, which changes nothing.</span>
+<span class="sd">    :param standalone: Whether *root* is a standalone member outside any project.</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="UpgradeReport.root">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeReport.root">[docs]</a>
+    <span class="n">root</span><span class="p">:</span> <span class="n">Path</span></div>
+
+<div class="viewcode-block" id="UpgradeReport.items">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeReport.items">[docs]</a>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">UpgradeItem</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span></div>
+
+<div class="viewcode-block" id="UpgradeReport.check">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeReport.check">[docs]</a>
+    <span class="n">check</span><span class="p">:</span> <span class="nb">bool</span></div>
+
+<div class="viewcode-block" id="UpgradeReport.standalone">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeReport.standalone">[docs]</a>
+    <span class="n">standalone</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></div>
+
+
+    <span class="nd">@property</span>
+<div class="viewcode-block" id="UpgradeReport.exit_code">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeReport.exit_code">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">exit_code</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""1 when a document is blocked, 5 when ``--check`` finds an upgradeable one, else 0."""</span>
+
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">BLOCKED</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="p">):</span>
+            <span class="k">return</span> <span class="mi">1</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">UPGRADEABLE</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="p">):</span>
+            <span class="k">return</span> <span class="mi">5</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">check</span> <span class="k">else</span> <span class="mi">1</span>
+        <span class="k">return</span> <span class="mi">0</span></div>
+
+
+    <span class="nd">@property</span>
+<div class="viewcode-block" id="UpgradeReport.layered">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.UpgradeReport.layered">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">layered</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether some document carries, or would carry, signature layers, which released httk cannot read."""</span>
+
+        <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">layered</span> <span class="ow">or</span> <span class="n">item</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">UPGRADEABLE</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="p">)</span></div>
+</div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_standalone_member</span><span class="p">(</span><span class="n">start</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">,</span> <span class="n">Path</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">for</span> <span class="n">kind</span> <span class="ow">in</span> <span class="n">known_project_member_kinds</span><span class="p">():</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">handler</span> <span class="o">=</span> <span class="n">project_member_handler</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">LookupError</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">handler</span><span class="p">,</span> <span class="n">ProjectMemberRoot</span><span class="p">):</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="n">handler</span><span class="o">.</span><span class="n">standalone_member_root</span><span class="p">(</span><span class="n">start</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">kind</span><span class="p">,</span> <span class="n">handler</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="n">found</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+    <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_unregistered_members</span><span class="p">(</span><span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">registered</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">UpgradeItem</span><span class="p">,</span> <span class="n">_Applier</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""Report every member a :class:`ProjectMemberDiscovery` handler finds below *root* that was never registered."""</span>
+
+    <span class="n">found</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">UpgradeItem</span><span class="p">,</span> <span class="n">_Applier</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">kind</span> <span class="ow">in</span> <span class="n">known_project_member_kinds</span><span class="p">():</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">handler</span> <span class="o">=</span> <span class="n">project_member_handler</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">LookupError</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">handler</span><span class="p">,</span> <span class="n">ProjectMemberDiscovery</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">roots</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">handler</span><span class="o">.</span><span class="n">discover_member_roots</span><span class="p">(</span><span class="n">root</span><span class="p">)})</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="n">item</span> <span class="o">=</span> <span class="n">UpgradeItem</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">BLOCKED</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"the </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2"> members below the project cannot be listed: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">item</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+            <span class="k">continue</span>
+        <span class="k">for</span> <span class="n">member_root</span> <span class="ow">in</span> <span class="n">roots</span><span class="p">:</span>
+            <span class="k">if</span> <span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">member_root</span><span class="p">)</span> <span class="ow">in</span> <span class="n">registered</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">member_root</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">root</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="c1"># A member at the project root itself is reported too, as member ".".</span>
+            <span class="n">relpath</span> <span class="o">=</span> <span class="n">member_root</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">root</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span>
+            <span class="n">reason</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"this </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2"> lies below the project but is not registered as a project member, so its documents "</span>
+                <span class="sa">f</span><span class="s2">"are not covered; register the </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2"> as a project member (`httk project repair` adopts the "</span>
+                <span class="s2">"members its handler finds), or move it out of the project"</span>
+            <span class="p">)</span>
+            <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">UpgradeItem</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">member_root</span><span class="p">,</span> <span class="n">BLOCKED</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">member</span><span class="o">=</span><span class="n">relpath</span><span class="p">),</span> <span class="kc">None</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">found</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_project_plan</span><span class="p">(</span>
+    <span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">context</span><span class="p">:</span> <span class="n">UpgradeContext</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">members</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">UpgradeItem</span><span class="p">,</span> <span class="n">_Applier</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""Plan the members' documents (unless not *members*), then the project seal and the manifest."""</span>
+
+    <span class="n">planned</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">UpgradeItem</span><span class="p">,</span> <span class="n">_Applier</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">registered</span> <span class="o">=</span> <span class="n">project_members</span><span class="p">(</span><span class="n">root</span><span class="p">)</span> <span class="k">if</span> <span class="n">members</span> <span class="k">else</span> <span class="p">()</span>
+    <span class="k">if</span> <span class="n">members</span><span class="p">:</span>
+        <span class="n">planned</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
+            <span class="n">_unregistered_members</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="p">{(</span><span class="n">member</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="n">member</span><span class="o">.</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span> <span class="k">for</span> <span class="n">member</span> <span class="ow">in</span> <span class="n">registered</span><span class="p">})</span>
+        <span class="p">)</span>
+    <span class="k">for</span> <span class="n">member</span> <span class="ow">in</span> <span class="n">registered</span><span class="p">:</span>
+        <span class="n">member_root</span> <span class="o">=</span> <span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="n">member</span><span class="o">.</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">member_root</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">root</span><span class="p">):</span>
+            <span class="n">item</span> <span class="o">=</span> <span class="n">UpgradeItem</span><span class="p">(</span><span class="n">member</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">root</span> <span class="o">/</span> <span class="n">member</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">BLOCKED</span><span class="p">,</span> <span class="s2">"the member lies outside the project"</span><span class="p">)</span>
+            <span class="n">planned</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">replace</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">member</span><span class="o">=</span><span class="n">member</span><span class="o">.</span><span class="n">path</span><span class="p">),</span> <span class="kc">None</span><span class="p">))</span>
+            <span class="k">continue</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">handler</span> <span class="o">=</span> <span class="n">project_member_handler</span><span class="p">(</span><span class="n">member</span><span class="o">.</span><span class="n">kind</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">LookupError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="n">item</span> <span class="o">=</span> <span class="n">UpgradeItem</span><span class="p">(</span><span class="n">member</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">member_root</span><span class="p">,</span> <span class="n">BLOCKED</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">),</span> <span class="n">member</span><span class="o">=</span><span class="n">member</span><span class="o">.</span><span class="n">path</span><span class="p">)</span>
+            <span class="n">planned</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">item</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+            <span class="k">continue</span>
+        <span class="n">planned</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">_plan_member</span><span class="p">(</span><span class="n">handler</span><span class="p">,</span> <span class="n">member_root</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">member</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">relpath</span><span class="o">=</span><span class="n">member</span><span class="o">.</span><span class="n">path</span><span class="p">))</span>
+    <span class="n">seal</span> <span class="o">=</span> <span class="n">project_seal_path</span><span class="p">(</span><span class="n">root</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">seal</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+        <span class="n">metadata</span> <span class="o">=</span> <span class="n">read_project</span><span class="p">(</span><span class="n">root</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">replan_seal</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">UpgradeItem</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">plan_seal_layer</span><span class="p">(</span>
+                <span class="n">seal</span><span class="p">,</span>
+                <span class="n">context</span><span class="p">,</span>
+                <span class="n">kind</span><span class="o">=</span><span class="s2">"project-seal"</span><span class="p">,</span>
+                <span class="n">remedy</span><span class="o">=</span><span class="n">_SEAL_REMEDY</span><span class="p">,</span>
+                <span class="n">check</span><span class="o">=</span><span class="k">lambda</span> <span class="n">found</span><span class="p">:</span> <span class="n">_project_seal_problem</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">metadata</span><span class="p">),</span>
+            <span class="p">)</span>
+
+        <span class="n">planned</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+            <span class="p">(</span><span class="n">replan_seal</span><span class="p">(),</span> <span class="k">lambda</span> <span class="n">item</span><span class="p">:</span> <span class="n">apply_layer</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="n">replan_seal</span><span class="p">,</span> <span class="n">max_base_bytes</span><span class="o">=</span><span class="n">MAX_SEAL_BYTES</span><span class="p">))</span>
+        <span class="p">)</span>
+    <span class="n">manifest</span> <span class="o">=</span> <span class="n">root</span> <span class="o">/</span> <span class="n">_MANIFEST</span>
+    <span class="k">if</span> <span class="n">manifest</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">replan_manifest</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">UpgradeItem</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_plan_manifest</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">context</span><span class="p">)</span>
+
+        <span class="n">planned</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">replan_manifest</span><span class="p">(),</span> <span class="k">lambda</span> <span class="n">item</span><span class="p">:</span> <span class="n">apply_layer</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="n">replan_manifest</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">planned</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_recorded_paths</span><span class="p">(</span><span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the paths the project manifest and the project seal record, ``None`` when one cannot be read.</span>
+
+<span class="sd">    An empty set when neither exists.</span>
+<span class="sd">    """</span>
+
+    <span class="n">recorded</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="n">manifest</span> <span class="o">=</span> <span class="n">root</span> <span class="o">/</span> <span class="n">_MANIFEST</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">manifest</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+            <span class="n">recorded</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_recorded_manifest_paths</span><span class="p">(</span><span class="n">manifest</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">project_seal_path</span><span class="p">(</span><span class="n">root</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+            <span class="n">seal</span> <span class="o">=</span> <span class="n">read_layered_seal</span><span class="p">(</span><span class="n">project_seal_path</span><span class="p">(</span><span class="n">root</span><span class="p">),</span> <span class="n">max_base_bytes</span><span class="o">=</span><span class="n">MAX_SEAL_BYTES</span><span class="p">)</span><span class="o">.</span><span class="n">seal</span>
+            <span class="n">recorded</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"path"</span><span class="p">])</span> <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">seal</span><span class="o">.</span><span class="n">records</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">),</span> <span class="nb">str</span><span class="p">))</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">recorded</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="upgrade_project">
+<a class="viewcode-back" href="../../../../reference/autoapi/httk/core/project/upgrade/index.html#httk.core.project.upgrade_project">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">upgrade_project</span><span class="p">(</span>
+    <span class="n">start</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">trusted_keys</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(),</span>
+    <span class="n">check</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UpgradeReport</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Plan, and unless *check*, apply the layers that bring a project's signed documents up to date.</span>
+
+<span class="sd">    The nearest project of *start* is covered: its members' documents through</span>
+<span class="sd">    their handlers (:class:`ProjectMemberUpgrade`), the project seal and the</span>
+<span class="sd">    project manifest. Outside a project, a standalone member found through</span>
+<span class="sd">    :class:`ProjectMemberRoot` is covered alone. Every document is classified</span>
+<span class="sd">    by the same planner (:func:`document_freshness`); only an upgradeable one</span>
+<span class="sd">    is layered, and only with *check* false. Base bytes never change, so any</span>
+<span class="sd">    order is correct and a rerun continues an interrupted run. Before it</span>
+<span class="sd">    layers anything, a run removes the temporary files a killed atomic write</span>
+<span class="sd">    left in ``httk_project``, sparing every path the manifest or the seal</span>
+<span class="sd">    records.</span>
+
+<span class="sd">    :param start: Where to discover the project (or standalone member) from; the working directory by default.</span>
+<span class="sd">    :param trusted_keys: Explicit trust anchors: keys, ``sha256:`` fingerprints, or ``*.pub`` files. They make</span>
+<span class="sd">        documents trusted, never continuing; a revoked key is never an anchor.</span>
+<span class="sd">    :param check: Report only; change nothing.</span>
+<span class="sd">    :return: Every document's class, or the outcome of its layer.</span>
+<span class="sd">    :raises ValueError: If there is neither a project nor a standalone member, or the anchors, ``project.json``</span>
+<span class="sd">        or a key ring are malformed.</span>
+<span class="sd">    """</span>
+
+    <span class="n">origin</span> <span class="o">=</span> <span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">()</span> <span class="k">if</span> <span class="n">start</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">Path</span><span class="p">(</span><span class="n">start</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+    <span class="n">project</span> <span class="o">=</span> <span class="n">discover_project</span><span class="p">(</span><span class="n">origin</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">project</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="n">_standalone_member</span><span class="p">(</span><span class="n">origin</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"no httk project, and no standalone project member, at or above </span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">kind</span><span class="p">,</span> <span class="n">handler</span><span class="p">,</span> <span class="n">member_root</span> <span class="o">=</span> <span class="n">found</span>
+        <span class="c1"># A standalone member's documents are layered below its own root, never through a link.</span>
+        <span class="n">context</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">upgrade_context</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">trusted_keys</span><span class="o">=</span><span class="n">trusted_keys</span><span class="p">),</span> <span class="n">layer_root</span><span class="o">=</span><span class="n">member_root</span><span class="p">)</span>
+        <span class="n">planned</span> <span class="o">=</span> <span class="n">_plan_member</span><span class="p">(</span><span class="n">handler</span><span class="p">,</span> <span class="n">member_root</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">relpath</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+        <span class="n">root</span><span class="p">,</span> <span class="n">standalone</span> <span class="o">=</span> <span class="n">member_root</span><span class="p">,</span> <span class="kc">True</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">context</span> <span class="o">=</span> <span class="n">upgrade_context</span><span class="p">(</span><span class="n">project</span><span class="p">,</span> <span class="n">trusted_keys</span><span class="o">=</span><span class="n">trusted_keys</span><span class="p">)</span>
+        <span class="n">planned</span> <span class="o">=</span> <span class="n">_project_plan</span><span class="p">(</span><span class="n">project</span><span class="p">,</span> <span class="n">context</span><span class="p">)</span>
+        <span class="n">root</span><span class="p">,</span> <span class="n">standalone</span> <span class="o">=</span> <span class="n">project</span><span class="p">,</span> <span class="kc">False</span>
+    <span class="k">if</span> <span class="n">check</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">UPGRADEABLE</span> <span class="k">for</span> <span class="n">item</span><span class="p">,</span> <span class="n">_apply</span> <span class="ow">in</span> <span class="n">planned</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">UpgradeReport</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">item</span> <span class="k">for</span> <span class="n">item</span><span class="p">,</span> <span class="n">_apply</span> <span class="ow">in</span> <span class="n">planned</span><span class="p">),</span> <span class="n">check</span><span class="p">,</span> <span class="n">standalone</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">standalone</span><span class="p">:</span>
+        <span class="n">_remove_transaction_temporaries</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">_recorded_paths</span><span class="p">(</span><span class="n">root</span><span class="p">))</span>
+    <span class="n">results</span> <span class="o">=</span> <span class="p">[</span><span class="n">apply</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">if</span> <span class="n">apply</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">item</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">UPGRADEABLE</span> <span class="k">else</span> <span class="n">item</span> <span class="k">for</span> <span class="n">item</span><span class="p">,</span> <span class="n">apply</span> <span class="ow">in</span> <span class="n">planned</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">UpgradeReport</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">results</span><span class="p">),</span> <span class="n">check</span><span class="p">,</span> <span class="n">standalone</span><span class="p">)</span></div>
+
+</pre></div>
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          
+          
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2026, The httk-core AUTHORS
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer no-toc">
+      
+      
+      
+    </aside>
+  </div>
+</div><script src="../../../../_static/documentation_options.js?v=fe42cd0d"></script>
+    <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../../../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../../../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../../../../_static/selector.js?v=d8e9b3ce"></script>
+    <script>window.HTTK_DOCS_VERSIONING = {"channel":"dev","version":"dev:main","versionPathDepth":2};</script>
+    </body>
+</html>

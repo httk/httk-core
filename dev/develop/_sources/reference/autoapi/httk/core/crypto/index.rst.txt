@@ -1,0 +1,314 @@
+httk.core.crypto
+================
+
+.. py:module:: httk.core.crypto
+
+.. autoapi-nested-parse::
+
+   Signature keys: Ed25519 and the composite ML-DSA-87 + Ed448 algorithm.
+
+   These signing primitives are used by project identity and trust.
+
+   Two algorithms are supported, without registry machinery:
+
+   * ``ed25519``: standard 32-byte Ed25519 seeds. The stdlib implementation
+     follows RFC 8032 and is kept as a portable fallback; ``cryptography`` is used
+     automatically when installed. The fallback uses variable-time Python
+     arithmetic: use ``cryptography`` for private-key operations where timing
+     exposure matters. Both backends reject non-canonical encodings and
+     small-order public keys/signature points.
+   * ``mldsa87-ed448-shake256``: the IETF composite ``id-MLDSA87-Ed448-SHAKE256``
+     of RFC 10073, always with an empty context. Both components come from
+     ``cryptography`` (version 48 or later with an OpenSSL 3.5 or later backend,
+     as in the PyPI wheels); this module only concatenates them.
+
+   The ``ed25519_*`` functions work on raw Ed25519 bytes. :class:`PublicKey` and
+   :class:`PrivateKey` carry their algorithm and are what new code uses; their
+   text forms are ``<algorithm>:<base64>`` (an Ed25519 seed file keeps its bare
+   base64). ``cryptography`` is imported lazily, so this module stays importable
+   with the standard library alone.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   httk.core.crypto.ED25519
+   httk.core.crypto.MLDSA87_ED448_SHAKE256
+   httk.core.crypto.SIGNATURE_ALGORITHMS
+
+
+Exceptions
+----------
+
+.. autoapisummary::
+
+   httk.core.crypto.SignatureAlgorithmUnavailable
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   httk.core.crypto.PublicKey
+   httk.core.crypto.PrivateKey
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   httk.core.crypto.ed25519_backend_available
+   httk.core.crypto.ed25519_generate_seed
+   httk.core.crypto.ed25519_public_key
+   httk.core.crypto.ed25519_sign
+   httk.core.crypto.ed25519_verify
+   httk.core.crypto.signature_algorithm_available
+   httk.core.crypto.default_signature_algorithm
+   httk.core.crypto.generate_private_key
+
+
+Module Contents
+---------------
+
+.. py:function:: ed25519_backend_available(backend = 'cryptography')
+
+   Return whether *backend* can perform Ed25519 operations.
+
+   :param backend: Backend name: ``"cryptography"``, ``"pure"``, or ``"stdlib"``.
+   :return: Whether the selected backend is available.
+   :raises ValueError: If ``backend`` is not a supported backend name.
+
+
+.. py:function:: ed25519_generate_seed()
+
+   Generate a standard 32-byte Ed25519 private seed.
+
+   :return: A newly generated private seed.
+
+
+.. py:function:: ed25519_public_key(seed, *, backend = None)
+
+   Derive the public key for a private seed.
+
+   :param seed: 32-byte Ed25519 private seed.
+   :param backend: Backend name, ``"auto"``, or ``None`` to select the accelerated backend when available.
+   :return: The 32-byte Ed25519 public key.
+   :raises ValueError: If ``seed`` is not exactly 32 bytes or ``backend`` is unsupported.
+   :raises ImportError: If the requested ``cryptography`` backend is unavailable.
+
+
+.. py:function:: ed25519_sign(seed, message, *, backend = None)
+
+   Return an RFC 8032 Ed25519 signature for ``message``.
+
+   :param seed: 32-byte Ed25519 private seed.
+   :param message: Bytes to sign.
+   :param backend: Backend name, ``"auto"``, or ``None`` to select the accelerated backend when available.
+   :return: The 64-byte Ed25519 signature.
+   :raises ValueError: If ``seed`` is not exactly 32 bytes or ``backend`` is unsupported.
+   :raises ImportError: If the requested ``cryptography`` backend is unavailable.
+
+
+.. py:function:: ed25519_verify(public_key, message, signature, *, backend = None)
+
+   Return whether ``signature`` is valid, treating malformed input as false.
+
+   Both backends require canonical points, a scalar below the group order,
+   and non-small-order public and signature points. These input checks use
+   public data only; private-key arithmetic remains in the selected backend.
+
+   :param public_key: 32-byte Ed25519 public key.
+   :param message: Bytes whose signature is being checked.
+   :param signature: 64-byte Ed25519 signature.
+   :param backend: Backend name, ``"auto"``, or ``None`` to select the accelerated backend when available.
+   :return: Whether the signature verifies for the public key and message.
+   :raises ValueError: If ``backend`` is unsupported.
+   :raises ImportError: If the requested ``cryptography`` backend is unavailable.
+
+
+.. py:data:: ED25519
+   :value: 'ed25519'
+
+
+.. py:data:: MLDSA87_ED448_SHAKE256
+   :value: 'mldsa87-ed448-shake256'
+
+
+.. py:data:: SIGNATURE_ALGORITHMS
+
+.. py:exception:: SignatureAlgorithmUnavailable
+
+   Bases: :py:obj:`RuntimeError`
+
+
+   A supported signature algorithm cannot run in this installation.
+
+   Raised only when the backend is missing, never for a bad key or signature:
+   an unknown algorithm name is a :class:`ValueError` and a signature that
+   does not verify is ``False``.
+
+
+.. py:function:: signature_algorithm_available(name)
+
+   Return whether this installation can sign and verify with algorithm *name*.
+
+   Ed25519 is always available through the pure-Python fallback. The composite
+   is available when a lazily cached probe has actually signed and verified
+   with both ML-DSA-87 and Ed448.
+
+   :param name: A supported signature algorithm name.
+   :return: Whether the algorithm can run here.
+   :raises ValueError: If *name* is not a supported algorithm.
+
+
+.. py:function:: default_signature_algorithm()
+
+   Return the algorithm new keys use: the composite when available, else Ed25519.
+
+   :return: A supported signature algorithm name.
+
+
+.. py:class:: PublicKey
+
+   One public signature key and its algorithm.
+
+   The raw key is validated for its algorithm: 32 bytes for Ed25519, and
+   ``pk_mldsa (2592) || pk_ed448 (57)`` for the composite, whose Ed448 half
+   must be a canonical encoding of a point that is not of small order.
+
+   :param algorithm: A supported signature algorithm name.
+   :param raw: The raw public key.
+
+
+   .. py:attribute:: algorithm
+      :type:  str
+
+
+   .. py:attribute:: raw
+      :type:  bytes
+
+
+   .. py:method:: from_text(text)
+      :classmethod:
+
+
+      Parse canonical key text: ``<algorithm>:<base64>``, or bare base64 meaning Ed25519.
+
+      Parsing is strict: no surrounding whitespace, canonical base64 only, so
+      ``PublicKey.from_text(text).text == text`` for every prefixed spelling.
+
+      :param text: Public-key text.
+      :return: The parsed public key.
+      :raises ValueError: If the text, its algorithm, or the key is invalid.
+
+
+
+   .. py:property:: text
+      :type: str
+
+
+      The canonical ``<algorithm>:<base64>`` text of this key.
+
+
+   .. py:property:: fingerprint
+      :type: str
+
+
+      The stable ``sha256:`` fingerprint, bound to the algorithm except for Ed25519.
+
+      Ed25519 keys keep ``sha256(raw)``, so every existing pin is unchanged;
+      every other algorithm uses ``sha256(name || 0x00 || raw)``.
+
+
+   .. py:method:: verify(message, signature)
+
+      Return whether *signature* is this key's signature of *message*.
+
+      :param message: The signed bytes.
+      :param signature: The signature to check.
+      :return: Whether it verifies; a malformed signature is ``False``.
+      :raises SignatureAlgorithmUnavailable: If this installation cannot verify the algorithm.
+
+
+
+.. py:class:: PrivateKey
+
+   One private signature key and its algorithm.
+
+   An Ed25519 secret is the 32-byte seed; a composite secret is
+   ``mldsa_seed (32) || sk_ed448 (57)``. The representation redacts the
+   secret, so unlike other httk values it does not round-trip through the
+   constructor.
+
+   :param algorithm: A supported signature algorithm name.
+   :param secret: The raw private key.
+
+
+   .. py:attribute:: algorithm
+      :type:  str
+
+
+   .. py:attribute:: secret
+      :type:  bytes
+
+
+   .. py:method:: from_text(text)
+      :classmethod:
+
+
+      Parse seed-file text: bare base64 is an Ed25519 seed, otherwise ``<algorithm>:<base64>``.
+
+      Surrounding whitespace, such as the trailing newline of a seed file, is ignored.
+
+      :param text: Seed-file text.
+      :return: The parsed private key.
+      :raises ValueError: If the text, its algorithm, or the key is invalid.
+
+
+
+   .. py:property:: text
+      :type: str
+
+
+      The seed-file text, which is bare base64 for Ed25519 and ``<algorithm>:<base64>`` otherwise.
+
+
+   .. py:method:: public_key()
+
+      The public half of this key, derived once per key object.
+
+      :return: The public key.
+      :raises SignatureAlgorithmUnavailable: If this installation cannot derive the algorithm's key.
+
+
+
+   .. py:method:: sign(message)
+
+      Sign *message*; composite signatures are randomized, Ed25519 ones deterministic.
+
+      :param message: The bytes to sign.
+      :return: The signature.
+      :raises SignatureAlgorithmUnavailable: If this installation cannot sign with the algorithm.
+
+
+
+.. py:function:: generate_private_key(algorithm = None)
+
+   Generate a fresh private key.
+
+   Without an algorithm (or with ``"default"``) the key uses
+   :func:`default_signature_algorithm`, and a fallback to Ed25519 logs a
+   WARNING naming the remedy. The composite's two component keys are always
+   generated together, never imported or reused.
+
+   :param algorithm: A supported algorithm name, ``"default"``, or ``None``.
+   :return: The new private key.
+   :raises ValueError: If *algorithm* is not supported.
+   :raises SignatureAlgorithmUnavailable: If an explicitly requested algorithm cannot run here.
+
+

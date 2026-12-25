@@ -1,0 +1,131 @@
+httk.core.project.rekey
+=======================
+
+.. py:module:: httk.core.project.rekey
+
+.. autoapi-nested-parse::
+
+   Rotate a project's signing key, or revoke a compromised one, without rewriting any document.
+
+   ``keys/project.pub`` keeps the project's *original* public key forever, so
+   every legacy document that covered it stays valid and no document is ever
+   rebuilt. A new project key is only a new seed, ``keys/project~<fpr16>.seed``
+   (which the released manifest exclusion ``keys/*.seed`` already covers), and a
+   new pin:
+
+   1. preflight: the project seal and the project manifest, when present, verify
+      ``valid_trusted`` at signature level, and the project's signature policy
+      accepts the new key's algorithm;
+   2. the new seed is created exclusively and fsynced;
+   3. the old pin is *claimed*: the rotation marker
+      ``keys/project~<fpr16 of the old key>.rotated.seed``, naming the new key
+      and the old key's new status, is created exclusively and fsynced. Of two
+      rekeys from the same pin — a routine rotation racing a revocation, say —
+      exactly one claims it; the other refuses with "project key changed
+      concurrently; rerun" and changes nothing but leaving its seed an orphan;
+   4. one atomic ``project.json`` write pins the new key and records the old one
+      in ``key_history`` as ``former`` — or, with *revoke*, as ``revoked``,
+      dropping it from ``trusted_keys`` too — and the marker is removed;
+   5. ``httk project upgrade`` adds the new key's signature layer to every
+      document the project continues (:func:`~httk.core.project.upgrade.upgrade_project`).
+
+   The marker is no lock: nothing waits on it, and a run that finds it never
+   blocks but refuses. A crash before step 3 leaves an orphan seed, which is
+   harmless and which ``httk project show`` lists. A crash between steps 3 and 4
+   leaves a *dangling* marker for the current pin, which ``httk project show``
+   and ``httk project repair`` report, and which makes every ordinary rekey
+   refuse: a marker cannot tell an interrupted rekey from one still running.
+   Completing it is an explicit act, ``httk project rekey --complete``
+   (``rekey_project(complete=True)``), to be run only while no other rekey of
+   the project is running: it repeats the policy check and the preflight and
+   writes the pin the marker records. The other remedy is to delete the marker
+   and the seed it names and rerun the rekey; a marker that names a key of the
+   project's own lineage (its pin, a ``former`` or a ``revoked`` key) is deleted
+   alone, since that seed must be kept. A crash after step 4 is completed
+   by rerunning ``httk project upgrade``. The marker ends in ``.seed`` so that
+   the exclusions of released manifests and version 1 seals, and every export,
+   already leave it out. A crash between the pin write and the marker's removal
+   leaves a *stale* marker for a key already in ``key_history``: harmless, and
+   removed by the next rekey or ``httk project repair``.
+
+   A revoked key is neither a trust anchor nor continuity: the upgrade layers
+   only documents that another trusted signature of a continuing signer vouches
+   for, and lists those trusted only through the revoked key as having lost
+   trust, to be reviewed and re-created. No later upgrade can restore them. A
+   key that is already ``former`` — rotated away routinely, or by a rekey that
+   won the race against a ``--revoke`` — is revoked by
+   :func:`revoke_project_key` (``httk project revoke-key``).
+
+   Every writer of ``project.json`` rereads it and rechecks the pin immediately
+   before its one atomic write, but there are no locks: two writers racing
+   through that last window may lose one update (accepted, like a concurrent
+   ``append_layer``); ``httk project show`` shows the outcome.
+
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   httk.core.project.rekey.rekey_project
+   httk.core.project.rekey.revoke_project_key
+
+
+Module Contents
+---------------
+
+.. py:function:: rekey_project(root = None, *, algorithm = None, revoke = False, complete = False)
+
+   Rotate the project's signing key, then upgrade every document the project continues.
+
+   The old pin is claimed by an exclusive rotation marker before the pin
+   write, so of two concurrent rekeys from one pin exactly one wins and the
+   other refuses. A marker for the current pin — another rekey running, or
+   one interrupted — makes an ordinary rekey refuse; *complete* finishes the
+   interrupted one, after the same policy check and preflight as a fresh
+   rekey. Run it only while no other rekey of the project is running: a
+   marker is no lock, and cannot tell the two apart. A stale marker, left
+   for a key already in ``key_history`` by a rekey interrupted after its pin
+   write, is removed first.
+
+   :param root: Project root, or None to discover the nearest project.
+   :param algorithm: Algorithm of the new key, ``default``, or ``None`` for the default. With *complete*, an
+       explicit algorithm must be the pending key's.
+   :param revoke: Record the old key as ``revoked`` instead of ``former``, for a compromised key: it is dropped
+       from ``trusted_keys`` and is never a trust anchor nor continuity again. Never with *complete*.
+   :param complete: Complete the rekey an interrupted run left a marker for, instead of starting one; the old
+       key's status is the one the marker records.
+   :return: The rekey (the new and old keys, the new seed, the old key's status, and whether it completed an
+       interrupted one) and the upgrade's report.
+   :raises ValueError: If the project pins no key, a project-level document does not verify as trusted, the
+       project's signature policy does not accept the new key's algorithm, another rekey claimed the pin
+       ("project key changed concurrently; rerun", or a marker for the current pin without *complete*), or, with
+       *complete*, there is no marker, it is malformed, it names the current pin or a key of the history, its
+       seed is missing, or *revoke* or another algorithm is asked for.
+   :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm, or the pending key's, cannot
+       run here.
+
+
+.. py:function:: revoke_project_key(root, key)
+
+   Revoke a ``former`` key of the project: it becomes ``revoked`` and leaves ``trusted_keys``.
+
+   This is how a key that is already ``former`` — rotated away routinely, or
+   by a rekey that won the race against a ``--revoke`` — is revoked; the
+   current key is revoked by ``rekey_project(revoke=True)``, which rotates
+   it first. One atomic ``project.json`` write sets the entry's status to
+   ``revoked`` and its ``until`` to now, after rereading the file and
+   rechecking that the pin and the history are unchanged. Revoking a key that
+   is already revoked changes nothing. The returned report is that of
+   ``upgrade_project(check=True)``: the documents that lost their only
+   continuing trust are reported :data:`~httk.core.project.upgrade.BLOCKED`,
+   to be reviewed and re-created, as after ``rekey --revoke``.
+
+   :param root: Project root, or None to discover the nearest project.
+   :param key: The key to revoke, as key text or its full ``sha256:`` fingerprint.
+   :return: The revocation (the key, its fingerprint, and whether this call changed its status) and the report.
+   :raises ValueError: If the key is the current pin, is not in the project's ``key_history``, or is malformed,
+       or ``project.json`` changed concurrently ("project key changed concurrently; rerun").
+
+
