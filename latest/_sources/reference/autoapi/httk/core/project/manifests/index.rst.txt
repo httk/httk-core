@@ -1,0 +1,290 @@
+httk.core.project.manifests
+===========================
+
+.. py:module:: httk.core.project.manifests
+
+.. autoapi-nested-parse::
+
+   The deterministic, signed project manifest.
+
+   A *manifest* is a signed record of every file in a project tree at one moment:
+   the same canonical, sorted record list a seal is built from, wrapped in a
+   JSONL.bz2 document with a domain-separated signature over its body. A manifest
+   covers the whole tree minus what each member decides to leave out of its own
+   internals, so payloads stay covered while working scratch does not.
+
+   This httk writes version 3, whose records carry a SHAKE256 digest next to the
+   SHA-256 one, whose header binds its signers, and which any supported signature
+   algorithm signs. Version 2 (Ed25519 only) is still verified, unchanged.
+
+   A manifest file may also carry signature layers
+   (:mod:`httk.core.project.layers`) over its original ``.jsonl.bz2`` bytes:
+   ``httk project upgrade`` adds the current signatures to an older manifest that
+   way, so no manifest is ever rebuilt. :func:`verify_manifest` and
+   :func:`verify_layered_manifest` accept one.
+
+   Verification answers the two questions a signature always raises separately —
+   *does this manifest still describe this tree* (the digests and signature) and
+   *was it made by a key this project pins* (a trust anchor that never comes from
+   the manifest itself).
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   httk.core.project.manifests.UNVERIFIABLE
+   httk.core.project.manifests.VALID_TRUSTED
+   httk.core.project.manifests.VALID_UNKNOWN_KEY
+   httk.core.project.manifests.INVALID
+   httk.core.project.manifests.VERDICT_EXIT_CODES
+   httk.core.project.manifests.DEFAULT_MANIFEST_EXCLUSIONS
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   httk.core.project.manifests.ManifestVerification
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   httk.core.project.manifests.project_exclusions
+   httk.core.project.manifests.create_manifest
+   httk.core.project.manifests.resolve_trusted_keys
+   httk.core.project.manifests.verdict_for_key
+   httk.core.project.manifests.read_layered_manifest
+   httk.core.project.manifests.verify_layered_manifest
+   httk.core.project.manifests.verify_manifest
+
+
+Module Contents
+---------------
+
+.. py:data:: UNVERIFIABLE
+   :value: 'unverifiable'
+
+
+.. py:data:: VALID_TRUSTED
+   :value: 'valid_trusted'
+
+
+.. py:data:: VALID_UNKNOWN_KEY
+   :value: 'valid_unknown_key'
+
+
+.. py:data:: INVALID
+   :value: 'invalid'
+
+
+.. py:data:: VERDICT_EXIT_CODES
+
+.. py:data:: DEFAULT_MANIFEST_EXCLUSIONS
+
+.. py:function:: project_exclusions(metadata)
+
+   Return the default manifest exclusions plus the project's configured ones.
+
+   :param metadata: Project metadata carrying the optional exclusion member.
+   :return: The exclusion patterns applied before members contribute their own.
+   :raises ValueError: If ``manifest_exclusions`` is not an array of strings.
+
+
+.. py:function:: create_manifest(project = None, *, output = None)
+
+   Create and atomically publish the signed version 3 project manifest.
+
+   The project key signs it, whatever its algorithm.
+
+   :param project: Locate the project to snapshot, or use discovery when unset.
+   :param output: Publish the manifest at this path, or use the project default.
+   :return: The published manifest path.
+   :raises ValueError: If the project is invalid or cannot be snapshotted.
+
+
+.. py:class:: ManifestVerification
+
+   What verifying one manifest against one tree established.
+
+   A signature check answers two separate questions. *Does this manifest
+   describe this tree, unaltered?* is answered by the digests and the signature.
+   *Was it made by somebody this project trusts?* is answered only by comparing
+   the signing key with a trust anchor that did not come from the manifest.
+
+   :param verdict: Classify the verification result.
+   :param reason: Explain the classification.
+   :param manifest: Identify the verified manifest.
+   :param manifest_format: Identify the manifest format used.
+   :param public_key: Record the signing key, when readable.
+   :param trusted_keys: Record the trust anchors consulted.
+   :param signers: Record the fingerprints of the signatures that verified.
+   :param signer_algorithms: Record the algorithm of each verified signature, parallel to *signers*.
+   :param layered: Record the base and per-layer results of a manifest with signature layers, else ``None``.
+
+
+   .. py:attribute:: verdict
+      :type:  str
+
+
+   .. py:attribute:: reason
+      :type:  str
+
+
+   .. py:attribute:: manifest
+      :type:  pathlib.Path
+
+
+   .. py:attribute:: manifest_format
+      :type:  str
+
+
+   .. py:attribute:: public_key
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: trusted_keys
+      :type:  tuple[str, ...]
+      :value: ()
+
+
+
+   .. py:attribute:: signers
+      :type:  tuple[str, ...]
+      :value: ()
+
+
+
+   .. py:attribute:: signer_algorithms
+      :type:  tuple[str, ...]
+      :value: ()
+
+
+
+   .. py:attribute:: layered
+      :type:  httk.core.project.layers.LayeredVerification | None
+      :value: None
+
+
+
+   .. py:property:: valid
+      :type: bool
+
+
+      Whether the manifest describes this tree and its signature verified.
+
+
+   .. py:property:: trusted
+      :type: bool
+
+
+      Whether the verified signature was made by a pinned key.
+
+
+   .. py:property:: exit_code
+      :type: int
+
+
+      The command-line status this verdict reports.
+
+
+   .. py:method:: as_mapping()
+
+      Return the JSON representation of this verdict.
+
+      :return: JSON-compatible verification members; a layered manifest's also carry ``base`` and ``layers``.
+
+
+
+.. py:function:: resolve_trusted_keys(project = None, *, trusted_keys = None)
+
+   Return the trust anchors of *project* plus every explicitly named key.
+
+   An entry of *trusted_keys* is a recorded key — ``<algorithm>:BASE64`` or
+   the bare base64 of an Ed25519 key — a ``sha256:`` key fingerprint, or the
+   path of a ``*.pub`` file holding a key. A key the project has revoked is
+   never an anchor, also not when it is named explicitly.
+
+   :param project: Locate the project whose pinned keys to include.
+   :param trusted_keys: Add explicit recorded keys, fingerprints or public-key files.
+   :return: Unique canonical trust-anchor values in stable order.
+   :raises ValueError: If an explicit key cannot be canonicalized.
+
+
+.. py:function:: verdict_for_key(public_key, trusted, *, manifest, manifest_format, accepted_algorithms = None)
+
+   Classify a verified signature against the trust anchors of a project.
+
+   The signer is trusted when its key or its fingerprint is an anchor and,
+   when *accepted_algorithms* is given, its algorithm is accepted.
+
+   :param public_key: The recorded public key whose signature already verified.
+   :param trusted: The project's trust anchors.
+   :param manifest: The manifest the verdict is about.
+   :param manifest_format: The manifest format label carried into the verdict.
+   :param accepted_algorithms: The project's accepted signature algorithms, or ``None`` for all.
+   :return: The trusted or unknown-key verdict for the signer.
+
+
+.. py:function:: read_layered_manifest(manifest)
+
+   Read one manifest file, plain or layered, layer-aware.
+
+   The base is the original ``.jsonl.bz2`` bytes and must be a manifest of a
+   version this httk reads.
+
+   :param manifest: The manifest file.
+   :return: The base bytes and the signature layers over them; a plain manifest has no layers.
+   :raises LayeredError: If the file is layered but its framing, a layer or its base is invalid.
+   :raises ValueError: If a plain file is not a manifest of a version this httk reads.
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: verify_layered_manifest(manifest, *, trusted_keys = None, accepted_algorithms = None)
+
+   Verify one manifest file and its signature layers at signature level, without the tree.
+
+   The base manifest (version 2 or 3) verifies as :func:`verify_manifest`
+   verifies its signatures, and the layers as
+   :func:`~httk.core.project.layers.verify_layered` verifies them: the
+   manifest is ``valid_trusted`` when any checkable signature, in the base or
+   a layer, is trusted under *trusted_keys* and *accepted_algorithms*. A file
+   whose layered framing is invalid is ``invalid``.
+
+   :param manifest: The manifest file.
+   :param trusted_keys: Trust anchors: recorded keys, ``sha256:`` fingerprints or ``*.pub`` files.
+   :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+   :return: The signature verdict; a layered manifest's carries the base and per-layer results.
+   :raises ValueError: If a plain file is not a manifest of a version this httk reads, or an anchor is invalid.
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: verify_manifest(project = None, *, manifest = None, trusted_keys = None)
+
+   Verify a project's manifest against the tree and its trust anchors.
+
+   The trust anchor is the key pinned in ``project.json`` — never the key the
+   manifest names in its own header — plus any key passed in *trusted_keys*, as
+   a recorded value, a ``sha256:`` fingerprint, or the path of a ``*.pub``
+   file. A signer counts as trusted only when its algorithm is among the
+   project's ``accepted_signature_algorithms`` (when set). Versions 2 and 3
+   are verified; a version 2 manifest is Ed25519 only. A manifest with
+   signature layers is verified as :func:`verify_layered_manifest` verifies
+   it, and its base records against the tree.
+
+   :param project: Locate the project to discover and verify.
+   :param manifest: Select a manifest path instead of the project default.
+   :param trusted_keys: Add explicit trust anchors to the project keys.
+   :return: The detailed verification verdict.
+   :raises ValueError: If no project or usable manifest exists, or its version is unsupported.
+   :raises FileNotFoundError: If the selected manifest file is absent.
+
+

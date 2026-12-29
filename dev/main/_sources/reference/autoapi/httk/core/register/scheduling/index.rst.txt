@@ -1,0 +1,98 @@
+httk.core.register.scheduling
+=============================
+
+.. py:module:: httk.core.register.scheduling
+
+.. autoapi-nested-parse::
+
+   Scheduling-algorithm registry.
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   httk.core.register.scheduling.SchedulingAlgorithmSupport
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   httk.core.register.scheduling.register_scheduling_algorithm
+   httk.core.register.scheduling.scheduling_algorithm
+   httk.core.register.scheduling.known_scheduling_algorithms
+
+
+Module Contents
+---------------
+
+.. py:class:: SchedulingAlgorithmSupport
+
+   Store registration metadata for one scheduling algorithm.
+
+   :param name: The algorithm name that a manager selects (``manager.scheduling = <name>``).
+   :param factory: The ``"module.path:attribute"`` reference to a class or callable
+       that httk-workflow calls with the algorithm's options.
+   :param options: The bare option names the algorithm recognizes, sorted; httk-workflow maps
+       them to the settings ``manager.scheduling.<name>.<option>``.
+
+
+   .. py:attribute:: name
+      :type:  str
+
+
+   .. py:attribute:: factory
+      :type:  str
+
+
+   .. py:attribute:: options
+      :type:  tuple[str, ...]
+      :value: ()
+
+
+
+   .. py:method:: resolve()
+
+      Import and return the factory.
+
+      :return: The factory, a class or callable taking the options mapping.
+      :raises ImportError: If the factory module cannot be imported.
+      :raises AttributeError: If the factory module has no such attribute.
+      :raises TypeError: If the attribute is not callable.
+
+
+
+.. py:function:: register_scheduling_algorithm(name, *, factory, options = ())
+
+   Register a scheduling algorithm.
+
+   Registration stores strings only; nothing is imported until
+   :meth:`SchedulingAlgorithmSupport.resolve` is called. Re-registering a name
+   with identical values is a no-op.
+
+   :param name: The algorithm name, matching ``[a-z][a-z0-9_]*``.
+   :param factory: The ``"module.path:attribute"`` factory reference.
+   :param options: Bare option names, each matching ``[a-z][a-z0-9_]*``; stored sorted and deduplicated.
+   :raises ValueError: If a value is invalid or ``name`` is registered with different values.
+
+
+.. py:function:: scheduling_algorithm(name)
+
+   Return scheduling-algorithm metadata without importing its implementation.
+
+   :param name: The algorithm name to look up.
+   :return: The registered metadata.
+   :raises KeyError: If ``name`` is not registered.
+
+
+.. py:function:: known_scheduling_algorithms()
+
+   Return registered scheduling-algorithm names without resolving anything.
+
+   :return: Registered names in sorted order.
+
+

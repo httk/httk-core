@@ -1,0 +1,2108 @@
+httk.core.project
+=================
+
+.. py:module:: httk.core.project
+
+.. autoapi-nested-parse::
+
+   The httk project anchor and the core-owned ``httk project`` command.
+
+   A *project* is a directory marked at its root by a ``httk_project`` control
+   directory, discovered by walking upward exactly as ``git`` finds a ``.git``.
+   This package owns that anchor — creating it, reading and validating its
+   ``project.json``, and managing its signing key and trust anchors — and the
+   core-only :command:`httk project` command that operates on it. It creates no
+   workflow workspace; that is layered on by a workflow installation.
+
+   The anchor API is re-exported here for convenience; the command and its
+   implementation live in :mod:`httk.core.project.cli`.
+
+
+
+Submodules
+----------
+
+.. toctree::
+   :maxdepth: 1
+
+   /reference/autoapi/httk/core/project/anchor/index
+   /reference/autoapi/httk/core/project/cli/index
+   /reference/autoapi/httk/core/project/export/index
+   /reference/autoapi/httk/core/project/layers/index
+   /reference/autoapi/httk/core/project/manifests/index
+   /reference/autoapi/httk/core/project/members/index
+   /reference/autoapi/httk/core/project/rekey/index
+   /reference/autoapi/httk/core/project/sealing/index
+   /reference/autoapi/httk/core/project/templates/index
+   /reference/autoapi/httk/core/project/upgrade/index
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   httk.core.project.PROJECT_DIRECTORY
+   httk.core.project.PROJECT_FILE
+   httk.core.project.PUBLIC_KEY_PREFIX
+   httk.core.project.SIGNATURE_POLICY_MEMBER
+   httk.core.project.PROJECT_PRIVATE_KEY_RELATIVE_PATH
+   httk.core.project.DEFAULT_MANIFEST_EXCLUSIONS
+   httk.core.project.BLOCKED
+   httk.core.project.CURRENT
+   httk.core.project.NOT_APPLICABLE
+   httk.core.project.UPGRADEABLE
+
+
+Exceptions
+----------
+
+.. autoapisummary::
+
+   httk.core.project.LegacyProjectError
+   httk.core.project.SealedError
+   httk.core.project.SealError
+   httk.core.project.SealSelectorError
+   httk.core.project.SealSignerError
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   httk.core.project.KeyHistoryEntry
+   httk.core.project.ManifestVerification
+   httk.core.project.ProjectMember
+   httk.core.project.ProjectMemberHandler
+   httk.core.project.ProjectMemberSealFile
+   httk.core.project.Discrepancy
+   httk.core.project.LayeredSeal
+   httk.core.project.Seal
+   httk.core.project.SealKeys
+   httk.core.project.SealReport
+   httk.core.project.SealVerification
+   httk.core.project.Freshness
+   httk.core.project.ProjectMemberDiscovery
+   httk.core.project.ProjectMemberRoot
+   httk.core.project.ProjectMemberUpgrade
+   httk.core.project.SignerContinuity
+   httk.core.project.UpgradeContext
+   httk.core.project.UpgradeItem
+   httk.core.project.UpgradeReport
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   httk.core.project.accepted_signature_algorithms
+   httk.core.project.canonical_public_key
+   httk.core.project.discover_project
+   httk.core.project.format_public_key
+   httk.core.project.import_v1_project
+   httk.core.project.initialize_project
+   httk.core.project.key_fingerprint
+   httk.core.project.parse_public_key
+   httk.core.project.pin_project_key
+   httk.core.project.pinned_project_key
+   httk.core.project.project_continuity_keys
+   httk.core.project.project_key_history
+   httk.core.project.project_public_key_path
+   httk.core.project.read_project
+   httk.core.project.read_project_section
+   httk.core.project.read_public_key_file
+   httk.core.project.require_project
+   httk.core.project.revoked_project_keys
+   httk.core.project.set_signature_policy
+   httk.core.project.trust_project_key
+   httk.core.project.trusted_project_keys
+   httk.core.project.write_project_section
+   httk.core.project.export_project
+   httk.core.project.verify_export
+   httk.core.project.create_manifest
+   httk.core.project.project_exclusions
+   httk.core.project.read_layered_manifest
+   httk.core.project.resolve_trusted_keys
+   httk.core.project.verify_layered_manifest
+   httk.core.project.verify_manifest
+   httk.core.project.members_path
+   httk.core.project.project_members
+   httk.core.project.register_project_member
+   httk.core.project.set_project_member_name
+   httk.core.project.unregister_project_member
+   httk.core.project.update_project_member_path
+   httk.core.project.rekey_project
+   httk.core.project.revoke_project_key
+   httk.core.project.build_seal_body
+   httk.core.project.check_signing_keys
+   httk.core.project.default_project_keys
+   httk.core.project.diff_records
+   httk.core.project.is_project_sealed
+   httk.core.project.normalize_trusted_keys
+   httk.core.project.project_seal_path
+   httk.core.project.read_layered_seal
+   httk.core.project.read_seal
+   httk.core.project.release_authorities
+   httk.core.project.resolve_seal_keys
+   httk.core.project.resolve_signing_keys
+   httk.core.project.seal_project
+   httk.core.project.sign_seal_body
+   httk.core.project.unseal_project
+   httk.core.project.verify_layered_seal
+   httk.core.project.verify_project
+   httk.core.project.verify_seal
+   httk.core.project.write_seal
+   httk.core.project.document_freshness
+   httk.core.project.needs_layer
+   httk.core.project.signer_continuity
+   httk.core.project.upgrade_hint
+   httk.core.project.upgrade_hint_needed
+   httk.core.project.upgrade_project
+
+
+Package Contents
+----------------
+
+.. py:data:: PROJECT_DIRECTORY
+   :value: 'httk_project'
+
+
+.. py:data:: PROJECT_FILE
+   :value: 'project.json'
+
+
+.. py:data:: PUBLIC_KEY_PREFIX
+   :value: 'ed25519:'
+
+
+.. py:data:: SIGNATURE_POLICY_MEMBER
+   :value: 'accepted_signature_algorithms'
+
+
+.. py:class:: KeyHistoryEntry
+
+   One earlier key of a project, as ``key_history`` records it.
+
+   :param key: The canonical public key text.
+   :param status: :data:`~httk.core.project.anchor.KEY_FORMER` (still part of the project's continuity) or
+       :data:`~httk.core.project.anchor.KEY_REVOKED`.
+   :param until: When the key stopped being the project's key, as ``YYYY-MM-DDTHH:MM:SSZ``.
+
+
+   .. py:attribute:: key
+      :type:  str
+
+
+   .. py:attribute:: status
+      :type:  str
+
+
+   .. py:attribute:: until
+      :type:  str
+
+
+   .. py:property:: fingerprint
+      :type: str
+
+
+      The key's ``sha256:`` fingerprint.
+
+
+   .. py:method:: as_mapping()
+
+      Return the entry as ``project.json`` records it.
+
+      :return: The ``key``, ``status`` and ``until`` members.
+
+
+
+.. py:exception:: LegacyProjectError(message, *, root)
+
+   Bases: :py:obj:`ValueError`
+
+
+   Raised when discovery finds an httk v1 ``ht.project`` directory.
+
+   Carries the offending directory as :attr:`root` so a caller that
+   deliberately handles it (for example read-only verification of a v1
+   manifest) does not have to parse the message.
+
+   :param message: Diagnostic explaining the legacy project and its remedy.
+   :param root: Directory containing the legacy project marker.
+
+
+   .. py:attribute:: root
+
+
+.. py:function:: accepted_signature_algorithms(metadata)
+
+   Return the project's accepted signature algorithms, or ``None`` when every one is accepted.
+
+   The ``accepted_signature_algorithms`` member of ``project.json`` is the
+   downgrade protection of a project: only signers whose algorithm it lists
+   count as trusted. Absent, every supported algorithm is accepted.
+
+   :param metadata: Project metadata carrying the optional member.
+   :return: The accepted algorithms in canonical order, or ``None`` when the member is absent.
+   :raises ValueError: If the member is not a nonempty array of supported algorithm names.
+
+
+.. py:function:: canonical_public_key(value)
+
+   Normalize any accepted public key spelling to the recorded one.
+
+   :param value: Accepted public-key text to normalize.
+   :return: Canonical prefixed public-key text.
+   :raises ValueError: If the public-key text is invalid.
+
+
+.. py:function:: discover_project(start = None)
+
+   Find the nearest project root, or refuse a legacy one, at or above *start*.
+
+   Discovery walks from start and its parents, treating a file start as its
+   containing directory. If it finds a legacy ht.project marker, the exception
+   identifies the required remedy: run httk project import-v1 PATH.
+
+   :param start: Directory or file from which to begin the upward search, or None for the current directory.
+   :return: Nearest project root, or None when no marker is found.
+   :raises httk.core.project.LegacyProjectError: If discovery finds a v1 project marker.
+
+
+.. py:function:: format_public_key(raw)
+
+   Return the recorded representation of one raw public key.
+
+   The raw lengths of the supported algorithms differ (32 bytes for Ed25519,
+   2649 for ``mldsa87-ed448-shake256``), so the algorithm follows from the
+   length; new code formats a :class:`httk.core.crypto.PublicKey` with ``.text``.
+
+   :param raw: Raw public-key bytes to record.
+   :return: Canonical prefixed public-key text.
+   :raises ValueError: If the key has no supported length or is invalid.
+
+
+.. py:function:: import_v1_project(root, *, source = None, name = None)
+
+   Create the project anchor from a legacy ``ht.project`` directory.
+
+   Only the anchor is created: the project's metadata and the adoption of the
+   legacy identities its old manifests were signed with. A workflow
+   installation adds the workspace and any queue import on top of this.
+
+   :param root: Directory in which to create the new project anchor.
+   :param source: Legacy project directory, or root/ht.project when omitted.
+   :param name: Optional replacement project name.
+   :return: Imported project metadata.
+   :raises FileNotFoundError: If the legacy project directory does not exist.
+
+
+.. py:function:: initialize_project(root, *, name, description = '', manifest_exclusions = (), algorithm = None)
+
+   Initialize the project anchor: its metadata, its key, and its remotes dir.
+
+   This creates only the anchor — ``httk_project`` with ``project.json``, the
+   project's signing key, and the ``remotes`` directory. The key uses
+   *algorithm*, or by default the composite ``mldsa87-ed448-shake256`` where
+   this installation supports it, otherwise Ed25519 with a WARNING. It creates no
+   workflow workspace; a workflow installation layers that on top of the anchor
+   so that a core-only installation still has a working project.
+
+   :param root: Directory in which to create the project anchor.
+   :param name: Human-readable project name.
+   :param description: Optional project description.
+   :param manifest_exclusions: Relative paths excluded from project manifests.
+   :param algorithm: Signature algorithm of the project key, ``default``, or ``None`` for the default.
+   :return: Newly written project metadata.
+   :raises httk.core.project.LegacyProjectError: If root contains a v1 project marker.
+   :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm cannot run here.
+
+
+.. py:function:: key_fingerprint(value)
+
+   Return the stable display fingerprint of one public key.
+
+   Ed25519 fingerprints are ``sha256:`` of the raw key; other algorithms bind
+   the algorithm name into the digest (:attr:`httk.core.crypto.PublicKey.fingerprint`).
+
+   :param value: Public-key text whose fingerprint is calculated.
+   :return: Stable SHA-256 fingerprint text.
+   :raises ValueError: If the public-key text is invalid.
+
+
+.. py:function:: parse_public_key(value)
+
+   Decode a recorded public key, accepting the bare base64 Ed25519 spelling too.
+
+   :param value: Public-key text to decode.
+   :return: Raw public-key bytes.
+   :raises ValueError: If the algorithm, encoding, or key length is invalid.
+
+
+.. py:function:: pin_project_key(root = None)
+
+   Adopt the project's current ``keys/project.pub`` as its trust anchor.
+
+   Pinning is always an explicit act. Verification trusts the key recorded in
+   ``project.json`` and never the key a manifest carries in its own header, so
+   adopting the key that is in the tree right now is exactly the decision an
+   operator has to make consciously for an older project that has no pin.
+   ``keys/project.pub`` keeps the project's original key forever, so a project
+   that has been rekeyed (whose ``key_history`` is not empty) is never pinned
+   to it.
+
+   :param root: Project root, or None to discover the nearest project.
+   :return: Updated project metadata.
+   :raises ValueError: If no project exists, its public key is invalid, or the project has a key history.
+
+
+.. py:function:: pinned_project_key(metadata)
+
+   Return the project's own pinned public key, or None when absent.
+
+   :param metadata: Project metadata containing the optional public-key member.
+   :return: Canonical pinned key, or None when the metadata has no key.
+   :raises ValueError: If the pinned key is present but invalid.
+
+
+.. py:function:: project_continuity_keys(metadata)
+
+   Return the keys that sign as this project: the pinned key, then the ``former`` history keys.
+
+   Only these establish that the project signed a document. ``trusted_keys``,
+   an explicit anchor and the possession of a seed never do, and a
+   ``revoked`` key never does.
+
+   :param metadata: Project metadata.
+   :return: The canonical continuity keys, the pinned key first.
+   :raises ValueError: If the pinned key or ``key_history`` is malformed.
+
+
+.. py:function:: project_key_history(metadata)
+
+   Return the project's earlier keys, oldest first, as ``key_history`` records them.
+
+   Every entry is ``{key, status, until}`` with a canonical key, a status of
+   ``former`` or ``revoked`` and a UTC timestamp; no key appears twice, and
+   none is the pinned key.
+
+   :param metadata: Project metadata carrying the optional member.
+   :return: The validated entries; empty when the member is absent.
+   :raises ValueError: If the member is malformed.
+
+
+.. py:function:: project_public_key_path(root)
+
+   Return where a project keeps its own signing key's public half.
+
+   :param root: Project root containing the anchor.
+   :return: Path to the project's public key file.
+
+
+.. py:function:: read_project(root)
+
+   Read and validate the ``project.json`` of the project rooted at *root*.
+
+   :param root: Project root whose manifest is read.
+   :return: Validated project metadata.
+   :raises ValueError: If the manifest is not an httk project manifest.
+
+
+.. py:function:: read_project_section(root, name)
+
+   Return one named object member of ``project.json``, empty when absent.
+
+   A *section* is a top-level member of the project manifest that some layer
+   above the anchor owns — the workflow workspace registry, a campaign map —
+   and reads and writes as a whole. The anchor does not interpret the member;
+   it only guarantees that what a caller stores under a name comes back as the
+   object it was, and refuses a member that some other writer has left as a
+   non-object so a caller never silently reads a scalar as a mapping.
+
+   :param root: Project root whose manifest is read.
+   :param name: Top-level manifest member to retrieve.
+   :return: A copy of the named object, or an empty object when absent.
+   :raises ValueError: If the named manifest member is not an object.
+
+
+.. py:function:: read_public_key_file(path)
+
+   Read one public-key file and return its recorded public key.
+
+   :param path: Public-key file to read.
+   :return: Canonical public-key text from the first line.
+   :raises ValueError: If the file cannot be read, is empty, or contains an invalid key.
+
+
+.. py:function:: require_project(start = None)
+
+   Return the nearest project root, refusing when there is none.
+
+   :param start: Directory or file from which to begin the upward search, or None for the current directory.
+   :return: Nearest project root.
+   :raises httk.core.project.LegacyProjectError: If discovery finds a v1 project marker.
+   :raises ValueError: If no project marker is found.
+
+
+.. py:function:: revoked_project_keys(metadata)
+
+   Return the project's revoked keys, which are never trust anchors nor continuity.
+
+   :param metadata: Project metadata.
+   :return: The canonical revoked keys.
+   :raises ValueError: If ``key_history`` is malformed.
+
+
+.. py:function:: set_signature_policy(root, algorithms)
+
+   Record which signature algorithms count as trusted in this project.
+
+   The project's own pinned key must use an accepted algorithm, so a policy
+   can never make the project distrust itself; rotate the key first with
+   ``httk project rekey``. Enforcement belongs to the readers of the signed
+   formats.
+
+   :param root: Project root, or None to discover the nearest project.
+   :param algorithms: The accepted algorithm names.
+   :return: Updated project metadata.
+   :raises ValueError: If no project exists, a name is unsupported, the list is
+       empty, or the pinned project key's algorithm would not be accepted.
+
+
+.. py:function:: trust_project_key(root, key)
+
+   Adopt one further public key as a trust anchor of this project.
+
+   :param root: Project root, or None to discover the nearest project.
+   :param key: Public key to add to the project's trusted anchors.
+   :return: Updated project metadata.
+   :raises ValueError: If no project exists, the key is invalid or revoked, or trusted_keys is invalid.
+
+
+.. py:function:: trusted_project_keys(metadata)
+
+   Return every key *metadata* trusts: the project's own, its former ones, and any adopted one.
+
+   The pinned key of ``project.json`` is the trust anchor a manifest is checked
+   against, and the ``former`` keys of ``key_history`` stay anchors after a
+   rekey. ``trusted_keys`` carries the additional anchors an operator has
+   adopted deliberately — most often the legacy identities an imported *httk*
+   v1 project signed its old manifests with. A ``revoked`` key is never an
+   anchor, even when ``trusted_keys`` lists it.
+
+   :param metadata: Project metadata whose trust anchors are read.
+   :return: Unique canonical project and adopted trust anchors.
+   :raises ValueError: If trusted_keys is not a string array or contains an invalid key, or key_history is
+       malformed.
+
+
+.. py:function:: write_project_section(root, name, value)
+
+   Store one named object member of ``project.json`` and return the metadata.
+
+   The write is an ordinary read-modify-write of the validated manifest, so the
+   members the anchor owns are preserved untouched and only the named section is
+   replaced. The section must be a mapping; the anchor stores its members
+   verbatim without interpreting them.
+
+   :param root: Project root whose manifest is updated.
+   :param name: Top-level manifest member to replace.
+   :param value: Object members to store under the name.
+   :return: Updated project metadata.
+   :raises ValueError: If the named section is not a mapping.
+
+
+.. py:data:: PROJECT_PRIVATE_KEY_RELATIVE_PATH
+   :value: 'httk_project/keys/project.seed'
+
+
+   The exact private-key path created by the project identity implementation.
+
+.. py:function:: export_project(out_path, project_path = None)
+
+   Create a signed version 3 ZIP containing a project without private keys.
+
+   The path and suffix exclusions are primary.  The content guard catches
+   exact and re-encoded copies of known private material; transformed or
+   truncated secrets are outside that guard's scope.
+
+   :param out_path: Destination ZIP path.
+   :param project_path: Project root, or None to discover the nearest project.
+   :return: The destination path.
+   :raises ValueError: If the project is unsafe to export, no seed matches its pinned key, it records a
+       ``key_history`` but pins no key, its ``keys/project.pub`` is not its original key, the project key is also
+       in an identity's key ring, or the pin moved before publication.
+
+
+.. py:function:: verify_export(zip_path, *, expect_key = None, trusted_keys = ())
+
+   Verify an exported project ZIP and return signer information.
+
+   Versions 2 (Ed25519 only) and 3 are verified. A version 3 export whose
+   files and tree digest check out, but whose signature algorithm this
+   installation cannot check, is reported rather than raised: its report has
+   ``valid`` false and the verdict ``unverifiable``.
+
+   :param zip_path: Export ZIP to verify.
+   :param expect_key: Expected signer fingerprint or public key.
+   :param trusted_keys: Trusted signer fingerprints or public keys.
+   :return: A JSON-ready verification report, naming the signer's algorithm and the verdict.
+   :raises ValueError: If the ZIP, manifest, files, tree digest, or signature is invalid, or the version
+       is unsupported.
+
+
+.. py:data:: DEFAULT_MANIFEST_EXCLUSIONS
+
+.. py:class:: ManifestVerification
+
+   What verifying one manifest against one tree established.
+
+   A signature check answers two separate questions. *Does this manifest
+   describe this tree, unaltered?* is answered by the digests and the signature.
+   *Was it made by somebody this project trusts?* is answered only by comparing
+   the signing key with a trust anchor that did not come from the manifest.
+
+   :param verdict: Classify the verification result.
+   :param reason: Explain the classification.
+   :param manifest: Identify the verified manifest.
+   :param manifest_format: Identify the manifest format used.
+   :param public_key: Record the signing key, when readable.
+   :param trusted_keys: Record the trust anchors consulted.
+   :param signers: Record the fingerprints of the signatures that verified.
+   :param signer_algorithms: Record the algorithm of each verified signature, parallel to *signers*.
+   :param layered: Record the base and per-layer results of a manifest with signature layers, else ``None``.
+
+
+   .. py:attribute:: verdict
+      :type:  str
+
+
+   .. py:attribute:: reason
+      :type:  str
+
+
+   .. py:attribute:: manifest
+      :type:  pathlib.Path
+
+
+   .. py:attribute:: manifest_format
+      :type:  str
+
+
+   .. py:attribute:: public_key
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: trusted_keys
+      :type:  tuple[str, ...]
+      :value: ()
+
+
+
+   .. py:attribute:: signers
+      :type:  tuple[str, ...]
+      :value: ()
+
+
+
+   .. py:attribute:: signer_algorithms
+      :type:  tuple[str, ...]
+      :value: ()
+
+
+
+   .. py:attribute:: layered
+      :type:  httk.core.project.layers.LayeredVerification | None
+      :value: None
+
+
+
+   .. py:property:: valid
+      :type: bool
+
+
+      Whether the manifest describes this tree and its signature verified.
+
+
+   .. py:property:: trusted
+      :type: bool
+
+
+      Whether the verified signature was made by a pinned key.
+
+
+   .. py:property:: exit_code
+      :type: int
+
+
+      The command-line status this verdict reports.
+
+
+   .. py:method:: as_mapping()
+
+      Return the JSON representation of this verdict.
+
+      :return: JSON-compatible verification members; a layered manifest's also carry ``base`` and ``layers``.
+
+
+
+.. py:function:: create_manifest(project = None, *, output = None)
+
+   Create and atomically publish the signed version 3 project manifest.
+
+   The project key signs it, whatever its algorithm.
+
+   :param project: Locate the project to snapshot, or use discovery when unset.
+   :param output: Publish the manifest at this path, or use the project default.
+   :return: The published manifest path.
+   :raises ValueError: If the project is invalid or cannot be snapshotted.
+
+
+.. py:function:: project_exclusions(metadata)
+
+   Return the default manifest exclusions plus the project's configured ones.
+
+   :param metadata: Project metadata carrying the optional exclusion member.
+   :return: The exclusion patterns applied before members contribute their own.
+   :raises ValueError: If ``manifest_exclusions`` is not an array of strings.
+
+
+.. py:function:: read_layered_manifest(manifest)
+
+   Read one manifest file, plain or layered, layer-aware.
+
+   The base is the original ``.jsonl.bz2`` bytes and must be a manifest of a
+   version this httk reads.
+
+   :param manifest: The manifest file.
+   :return: The base bytes and the signature layers over them; a plain manifest has no layers.
+   :raises LayeredError: If the file is layered but its framing, a layer or its base is invalid.
+   :raises ValueError: If a plain file is not a manifest of a version this httk reads.
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: resolve_trusted_keys(project = None, *, trusted_keys = None)
+
+   Return the trust anchors of *project* plus every explicitly named key.
+
+   An entry of *trusted_keys* is a recorded key — ``<algorithm>:BASE64`` or
+   the bare base64 of an Ed25519 key — a ``sha256:`` key fingerprint, or the
+   path of a ``*.pub`` file holding a key. A key the project has revoked is
+   never an anchor, also not when it is named explicitly.
+
+   :param project: Locate the project whose pinned keys to include.
+   :param trusted_keys: Add explicit recorded keys, fingerprints or public-key files.
+   :return: Unique canonical trust-anchor values in stable order.
+   :raises ValueError: If an explicit key cannot be canonicalized.
+
+
+.. py:function:: verify_layered_manifest(manifest, *, trusted_keys = None, accepted_algorithms = None)
+
+   Verify one manifest file and its signature layers at signature level, without the tree.
+
+   The base manifest (version 2 or 3) verifies as :func:`verify_manifest`
+   verifies its signatures, and the layers as
+   :func:`~httk.core.project.layers.verify_layered` verifies them: the
+   manifest is ``valid_trusted`` when any checkable signature, in the base or
+   a layer, is trusted under *trusted_keys* and *accepted_algorithms*. A file
+   whose layered framing is invalid is ``invalid``.
+
+   :param manifest: The manifest file.
+   :param trusted_keys: Trust anchors: recorded keys, ``sha256:`` fingerprints or ``*.pub`` files.
+   :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+   :return: The signature verdict; a layered manifest's carries the base and per-layer results.
+   :raises ValueError: If a plain file is not a manifest of a version this httk reads, or an anchor is invalid.
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: verify_manifest(project = None, *, manifest = None, trusted_keys = None)
+
+   Verify a project's manifest against the tree and its trust anchors.
+
+   The trust anchor is the key pinned in ``project.json`` — never the key the
+   manifest names in its own header — plus any key passed in *trusted_keys*, as
+   a recorded value, a ``sha256:`` fingerprint, or the path of a ``*.pub``
+   file. A signer counts as trusted only when its algorithm is among the
+   project's ``accepted_signature_algorithms`` (when set). Versions 2 and 3
+   are verified; a version 2 manifest is Ed25519 only. A manifest with
+   signature layers is verified as :func:`verify_layered_manifest` verifies
+   it, and its base records against the tree.
+
+   :param project: Locate the project to discover and verify.
+   :param manifest: Select a manifest path instead of the project default.
+   :param trusted_keys: Add explicit trust anchors to the project keys.
+   :return: The detailed verification verdict.
+   :raises ValueError: If no project or usable manifest exists, or its version is unsupported.
+   :raises FileNotFoundError: If the selected manifest file is absent.
+
+
+.. py:class:: ProjectMember
+
+   One member a project holds: a subtree of a given kind.
+
+   :param path: The member's posix relpath below the project root (``"."`` is
+       the project root itself).
+   :param kind: The member kind, whose handler owns the member's internals.
+   :param name: The member's recorded name, or ``None`` when it has none.
+
+
+   .. py:attribute:: path
+      :type:  str
+
+
+   .. py:attribute:: kind
+      :type:  str
+
+
+   .. py:attribute:: name
+      :type:  str | None
+      :value: None
+
+
+
+.. py:class:: ProjectMemberHandler
+
+   Bases: :py:obj:`Protocol`
+
+
+   What core needs from the module that owns one member kind.
+
+   Every method takes the member's own root — ``project_root / member.path`` —
+   rather than the project, so a handler never has to rediscover where it lives.
+   The manifest, repair, and verify verbs core owns call exactly these; a member
+   seals through its own module, and core only records the resulting digest.
+
+
+   .. py:method:: manifest_exclusions(project_root, member_relpath)
+
+      Return the manifest exclusions this member contributes.
+
+      These are ``fnmatch`` patterns on posix relpaths *below the project
+      root* (not the member root): the member decides which of its own
+      internals — control directories, working scratch — the project manifest
+      must leave out, while its payload files stay covered.
+
+      :param project_root: The project root the patterns are relative to.
+      :param member_relpath: This member's relpath below the project root.
+      :return: The exclusion patterns this member contributes.
+
+
+
+   .. py:method:: seal_digest(member_root)
+
+      Return this member's identifier and the SHA-256 of its seal bytes.
+
+      The digest is what a project seal records for the member, so a project
+      seal transitively pins the member without re-hashing its payload.
+
+      :param member_root: This member's root directory.
+      :return: The member identifier and the hex SHA-256 of its seal file.
+      :raises httk.core.project.sealing.SealError: If the member is unsealed.
+
+
+
+   .. py:method:: verify(member_root, *, trusted_keys, deep)
+
+      Verify this member and return its report entries.
+
+      Each entry is a mapping in the whole-tree verification shape — ``level``,
+      ``subject``, ``valid``, ``verdict``, ``reason``, ``signers``,
+      ``missing_signers``, and ``discrepancies`` (a list of ``{kind, path}``) —
+      so the project report concatenates a member's entries with its own.
+
+      :param member_root: This member's root directory.
+      :param trusted_keys: Trust anchors to classify the signers against.
+      :param deep: Whether to recurse into every seal the member references.
+      :return: The member's verification entries.
+
+
+
+   .. py:method:: repair(member_root, *, apply)
+
+      Repair this member, or report only, returning its findings.
+
+      Each finding is a mapping in the repair shape — ``check``, ``status``,
+      ``message``, ``repairable``, ``repaired``, ``action``, ``details`` — so
+      they concatenate with core's own anchor findings. Repairs are applied by
+      default; ``apply=False`` is a dry run that mutates nothing.
+
+      :param member_root: This member's root directory.
+      :param apply: Whether to apply repairs; ``False`` reports only.
+      :return: The member's repair findings.
+
+
+
+   .. py:method:: scan_project(project_root, *, apply, adopt)
+
+      Optionally scan the whole project for members of this kind.
+
+      Core calls this once per registered kind at project scope, whether or not
+      any member of the kind is registered, so a handler can surface members
+      present on disk but missing from ``members.json`` — the exact rescue an
+      empty registry needs. Repairs are applied by default; ``apply=False`` is a
+      dry run that mutates nothing, and *adopt* tells the scan whether to also
+      (re)establish members' machine-local links on this machine. A kind that
+      defines this scan owns adoption through it: core then never calls the
+      kind's :meth:`adopt` hook. It is optional: core invokes it only when the
+      handler defines it, after every member's repair and adopt findings.
+      Findings use the same mapping shape as :meth:`repair`.
+
+      :param project_root: The project root to scan.
+      :param apply: Whether to apply repairs; ``False`` reports only.
+      :param adopt: Whether to adopt members of this kind on this machine.
+      :return: The project-scope findings for this kind.
+
+
+
+   .. py:method:: adopt(member_root, *, name)
+
+      Optionally (re)establish this member's local links on this machine.
+
+      Adoption is the act of rebuilding whatever per-user or machine-local
+      links a member needs to be usable *here* — for example, httk-workflow
+      registers the member's workspace in the per-user name registry under its
+      recorded *name*. It is idempotent and never mutates sealed state. Core
+      invokes it from an applying, adopting project repair, right after the
+      member's :meth:`repair` findings, only when the handler defines it and
+      does not define :meth:`scan_project` (which then owns adoption), passing
+      the member's recorded name; findings use the same mapping shape as
+      :meth:`repair`.
+
+      :param member_root: This member's root directory.
+      :param name: The member's recorded name, or ``None`` when it has none.
+      :return: The adoption findings for this member.
+
+
+
+   .. py:method:: guard(member_root)
+
+      Return a context manager fencing the member while it is snapshotted.
+
+      A member that must be quiescent to be described faithfully — a workspace
+      with running jobs — returns a guard that acquires that quiescence and
+      raises if it cannot. A member with nothing to fence returns
+      :func:`contextlib.nullcontext`.
+
+      :param member_root: This member's root directory.
+      :return: A context manager held around the snapshot.
+
+
+
+.. py:class:: ProjectMemberSealFile
+
+   Bases: :py:obj:`Protocol`
+
+
+   The optional capability of a member handler to name its seal file.
+
+   A handler that also provides this (beyond :class:`ProjectMemberHandler`)
+   can be covered by a version 2 project seal; core checks for it with
+   ``isinstance``. A handler without it cannot: sealing fails, and verifying
+   a version 2 project seal reports the member as a mismatch, with a message
+   naming the handler's distribution as too old.
+
+
+   .. py:method:: seal_file(member_root)
+
+      Return this member's identifier and the path of its seal file.
+
+      Core reads the file once and computes the digests a version 2 project
+      seal records (``seal_sha256`` and ``seal_shake256``) itself. The seal
+      is an ``httk-seal`` document whose ``kind`` is the member kind and
+      whose subject names the member identifier.
+
+      :param member_root: This member's root directory.
+      :return: The member identifier and the path of its seal file.
+      :raises httk.core.project.sealing.SealError: If the member is unsealed.
+
+
+
+.. py:function:: members_path(project_root)
+
+   Return where a project's member registry lives.
+
+   :param project_root: The project root whose member registry path to build.
+   :return: The ``httk_project/members.json`` path.
+
+
+.. py:function:: project_members(project_root)
+
+   Return the members registered in a project, in recorded order.
+
+   A missing registry is an empty project, not an error.
+
+   :param project_root: The project root whose members to read.
+   :return: The registered members.
+   :raises ValueError: If the registry file is malformed.
+
+
+.. py:function:: register_project_member(project_root, path, kind, *, name = None)
+
+   Record that a member of *kind* lives at *path*, idempotently.
+
+   The path is normalized to a posix relpath below the project root and a path
+   outside the project is refused. Registering the same path again replaces its
+   kind and name.
+
+   :param project_root: The project root whose registry to update.
+   :param path: The member's path, absolute or relative to the project root.
+   :param kind: The member kind whose handler owns the member.
+   :param name: The member's recorded name, or ``None`` for none.
+   :return: The members after the update.
+   :raises httk.core.project.sealing.SealedError: If the project is sealed.
+   :raises ValueError: If the path is outside the project or the name duplicates another member's.
+
+
+.. py:function:: set_project_member_name(project_root, path, name)
+
+   Set (or clear) the recorded name of the member at *path*.
+
+   :param project_root: The project root whose registry to update.
+   :param path: The member's path, absolute or relative to the project root.
+   :param name: The name to record, or ``None`` to clear it.
+   :return: The members after the update.
+   :raises httk.core.project.sealing.SealedError: If the project is sealed.
+   :raises ValueError: If no member is at *path* or the name duplicates another member's.
+
+
+.. py:function:: unregister_project_member(project_root, path)
+
+   Remove the member recorded at *path*.
+
+   :param project_root: The project root whose registry to update.
+   :param path: The member's path, absolute or relative to the project root.
+   :return: The members after the removal.
+   :raises httk.core.project.sealing.SealedError: If the project is sealed.
+   :raises ValueError: If the path is outside the project or no member is recorded there.
+
+
+.. py:function:: update_project_member_path(project_root, old, new)
+
+   Move the member recorded at *old* to *new*, keeping its kind.
+
+   :param project_root: The project root whose registry to update.
+   :param old: The member's current path, absolute or relative to the root.
+   :param new: The member's new path, absolute or relative to the root.
+   :return: The members after the move.
+   :raises httk.core.project.sealing.SealedError: If the project is sealed.
+   :raises ValueError: If a path is outside the project or no member is at *old*.
+
+
+.. py:function:: rekey_project(root = None, *, algorithm = None, revoke = False, complete = False)
+
+   Rotate the project's signing key, then upgrade every document the project continues.
+
+   The old pin is claimed by an exclusive rotation marker before the pin
+   write, so of two concurrent rekeys from one pin exactly one wins and the
+   other refuses. A marker for the current pin — another rekey running, or
+   one interrupted — makes an ordinary rekey refuse; *complete* finishes the
+   interrupted one, after the same policy check and preflight as a fresh
+   rekey. Run it only while no other rekey of the project is running: a
+   marker is no lock, and cannot tell the two apart. A stale marker, left
+   for a key already in ``key_history`` by a rekey interrupted after its pin
+   write, is removed first.
+
+   :param root: Project root, or None to discover the nearest project.
+   :param algorithm: Algorithm of the new key, ``default``, or ``None`` for the default. With *complete*, an
+       explicit algorithm must be the pending key's.
+   :param revoke: Record the old key as ``revoked`` instead of ``former``, for a compromised key: it is dropped
+       from ``trusted_keys`` and is never a trust anchor nor continuity again. Never with *complete*.
+   :param complete: Complete the rekey an interrupted run left a marker for, instead of starting one; the old
+       key's status is the one the marker records.
+   :return: The rekey (the new and old keys, the new seed, the old key's status, and whether it completed an
+       interrupted one) and the upgrade's report.
+   :raises ValueError: If the project pins no key, a project-level document does not verify as trusted, the
+       project's signature policy does not accept the new key's algorithm, another rekey claimed the pin
+       ("project key changed concurrently; rerun", or a marker for the current pin without *complete*), or, with
+       *complete*, there is no marker, it is malformed, it names the current pin or a key of the history, its
+       seed is missing, or *revoke* or another algorithm is asked for.
+   :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm, or the pending key's, cannot
+       run here.
+
+
+.. py:function:: revoke_project_key(root, key)
+
+   Revoke a ``former`` key of the project: it becomes ``revoked`` and leaves ``trusted_keys``.
+
+   This is how a key that is already ``former`` — rotated away routinely, or
+   by a rekey that won the race against a ``--revoke`` — is revoked; the
+   current key is revoked by ``rekey_project(revoke=True)``, which rotates
+   it first. One atomic ``project.json`` write sets the entry's status to
+   ``revoked`` and its ``until`` to now, after rereading the file and
+   rechecking that the pin and the history are unchanged. Revoking a key that
+   is already revoked changes nothing. The returned report is that of
+   ``upgrade_project(check=True)``: the documents that lost their only
+   continuing trust are reported :data:`~httk.core.project.upgrade.BLOCKED`,
+   to be reviewed and re-created, as after ``rekey --revoke``.
+
+   :param root: Project root, or None to discover the nearest project.
+   :param key: The key to revoke, as key text or its full ``sha256:`` fingerprint.
+   :return: The revocation (the key, its fingerprint, and whether this call changed its status) and the report.
+   :raises ValueError: If the key is the current pin, is not in the project's ``key_history``, or is malformed,
+       or ``project.json`` changed concurrently ("project key changed concurrently; rerun").
+
+
+.. py:class:: Discrepancy
+
+   One way a sealed subject no longer matches its seal.
+
+   :param path: The record path or member relpath that disagrees.
+   :param kind: The disagreement: ``missing``, ``extra``, ``mismatch``,
+       ``unsealed`` (present but not recorded), or ``missing_job`` (recorded but
+       absent).
+
+
+   .. py:attribute:: path
+      :type:  str
+
+
+   .. py:attribute:: kind
+      :type:  str
+
+
+.. py:class:: LayeredSeal
+
+   One seal file read layer-aware: the signature layers over its base, and the seal its base holds.
+
+   It is one byte representation: :attr:`seal` is parsed from the document's
+   base bytes when the object is made, so the seal and the bytes the layers
+   countersign can never disagree.
+
+   :param document: The base bytes and the signature layers; a plain seal has no layers.
+   :param path: Where the file was read from, for messages and :attr:`Seal.path`.
+
+
+   .. py:attribute:: document
+      :type:  httk.core.project.layers.LayeredDocument
+
+
+   .. py:attribute:: path
+      :type:  pathlib.Path
+
+
+   .. py:attribute:: seal
+      :type:  Seal
+
+
+.. py:class:: Seal
+
+   One parsed seal document.
+
+   :param kind: The sealed level (``project`` for a project seal).
+   :param subject: The identifiers of the sealed subject.
+   :param created_at: When the seal was written.
+   :param records: The recorded contents of the sealed subject.
+   :param body_sha256: The recorded digest of a version 1 signed body; empty for version 2.
+   :param signatures: The detached signatures over the body digest.
+   :param body_bytes: The canonical bytes the recorded digest is taken over.
+   :param path: Where the seal was read from.
+   :param format_version: The seal's format version.
+   :param body_shake256: The recorded digest of a version 2 signed body; empty for version 1.
+   :param signers: The signers a version 2 body binds, ``{role, key}`` in signature order.
+   :param file_sha256: The SHA-256 of the exact bytes the seal was parsed from, when known.
+
+
+   .. py:attribute:: kind
+      :type:  str
+
+
+   .. py:attribute:: subject
+      :type:  dict[str, object]
+
+
+   .. py:attribute:: created_at
+      :type:  str
+
+
+   .. py:attribute:: records
+      :type:  tuple[dict[str, object], ...]
+
+
+   .. py:attribute:: body_sha256
+      :type:  str
+
+
+   .. py:attribute:: signatures
+      :type:  tuple[dict[str, object], ...]
+
+
+   .. py:attribute:: body_bytes
+      :type:  bytes
+
+
+   .. py:attribute:: path
+      :type:  pathlib.Path
+
+
+   .. py:attribute:: format_version
+      :type:  int
+      :value: 1
+
+
+
+   .. py:attribute:: body_shake256
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: signers
+      :type:  tuple[dict[str, object], ...]
+      :value: ()
+
+
+
+   .. py:attribute:: file_sha256
+      :type:  str
+      :value: ''
+
+
+
+   .. py:property:: body_digest
+      :type: str
+
+
+      The recorded body digest of this seal's version, ``body_sha256`` or ``body_shake256``.
+
+
+.. py:exception:: SealedError
+
+   Bases: :py:obj:`RuntimeError`
+
+
+   An action was refused because the subject, or its enclosure, is sealed.
+
+   Changing a project's members while the project is sealed is refused rather
+   than silently allowed: a seal a project commits to must not change beneath
+   it.
+
+
+.. py:exception:: SealError
+
+   Bases: :py:obj:`RuntimeError`
+
+
+   A seal cannot be written or verified.
+
+   This is the *cannot proceed* failure: no signing key is available, or a
+   member a project seal must cover is itself unsealed or has no handler. It
+   never means an action was refused because something was already sealed; that
+   is :class:`SealedError`.
+
+
+.. py:class:: SealKeys
+
+   The signing keys resolved for one seal, and the roles that were missing.
+
+   :param keys: The available signing keys, in the order their refs resolved.
+   :param missing_roles: The roles requested but which could not be resolved.
+
+
+   .. py:attribute:: keys
+      :type:  tuple[SealKey, ...]
+
+
+   .. py:attribute:: missing_roles
+      :type:  tuple[str, ...]
+
+
+.. py:class:: SealReport
+
+   The verdicts of verifying a seal and, when deep, every seal below it.
+
+   :param entries: A flat sequence of report-entry mappings, parent before
+       child, each in the shape :meth:`SealVerification.as_entry` produces.
+   :param ok: Whether every entry is valid and at least one entry exists.
+
+
+   .. py:attribute:: entries
+      :type:  tuple[dict[str, object], ...]
+
+
+   .. py:attribute:: ok
+      :type:  bool
+
+
+.. py:exception:: SealSelectorError
+
+   Bases: :py:obj:`SealSignerError`
+
+
+   An explicit identity key selector in a seal-key ref cannot sign.
+
+   It is malformed, names no configured identity or no key, selects several
+   keys, or selects a verify-only, ambiguous or incomplete key. An explicit
+   selector never narrows the signers silently: the signing request fails.
+
+
+.. py:exception:: SealSignerError
+
+   Bases: :py:obj:`SealError`
+
+
+   A seal-key ref names a signer that exists, or was named explicitly, but cannot sign.
+
+   :func:`resolve_signing_keys` never narrows the signers silently: the
+   signing request fails with this error when an explicit ref
+   (``identity:<selector>`` or a seed file) is unavailable or cannot sign,
+   when any ref resolves to a key whose algorithm this installation cannot
+   sign with, when a key is designated twice (a project key signing as an
+   identity, say) or a project-role key is no longer the project's pin, and
+   when the ``project`` or ``identity`` role has a key that cannot sign (a
+   refused project seed, a dangling default-key pointer). A role with no key
+   at all here — no project, no project seed on this machine, no configured
+   identity — is a missing role, as released. Callers that seal on a
+   best-effort basis (a manager sealing a succeeded job) may catch it and
+   leave the signer out, with a WARNING; every other caller lets it fail.
+
+
+.. py:class:: SealVerification
+
+   What verifying one seal established.
+
+   :param valid: Whether the seal describes its subject and its signatures verified.
+   :param verdict: One of ``VALID_TRUSTED``, ``VALID_UNKNOWN_KEY``,
+       ``UNVERIFIABLE`` (the digests are good, but a signature's algorithm
+       cannot be checked here; never valid), or ``INVALID``.
+   :param reason: A human-readable explanation of the verdict.
+   :param signers: The fingerprints of the signatures that verified.
+   :param missing_signers: The expected roles that the seal did not carry.
+   :param discrepancies: How the subject diverges from the seal, if at all.
+   :param signer_algorithms: The algorithm of each verified signature, parallel to *signers*.
+   :param layered: The base and per-layer results of a seal that carries signature layers, else ``None``.
+
+
+   .. py:attribute:: valid
+      :type:  bool
+
+
+   .. py:attribute:: verdict
+      :type:  str
+
+
+   .. py:attribute:: reason
+      :type:  str
+
+
+   .. py:attribute:: signers
+      :type:  tuple[str, ...]
+
+
+   .. py:attribute:: missing_signers
+      :type:  tuple[str, ...]
+
+
+   .. py:attribute:: discrepancies
+      :type:  tuple[Discrepancy, ...]
+
+
+   .. py:attribute:: signer_algorithms
+      :type:  tuple[str, ...]
+      :value: ()
+
+
+
+   .. py:attribute:: layered
+      :type:  httk.core.project.layers.LayeredVerification | None
+      :value: None
+
+
+
+   .. py:method:: as_entry(level, subject)
+
+      Return this verdict as one whole-tree report entry.
+
+      :param level: The subject level this verdict is for.
+      :param subject: The subject identifier this verdict is for.
+      :return: The JSON-compatible report entry; a layered seal's also carries ``base`` and ``layers``.
+
+
+
+.. py:function:: build_seal_body(kind, subject, records, *, format_version = _FORMAT_VERSION, keys = ())
+
+   Assemble the signed body of one seal document.
+
+   The returned mapping is the exact, canonical body a signature is taken over
+   — its ``created_at`` is stamped now — so a caller signs and writes it with
+   :func:`sign_seal_body` and :func:`write_seal`. The default is the frozen
+   version 1 body; ``format_version=2`` binds the signers of *keys* into the
+   body.
+
+   :param kind: The sealed level, such as ``project`` or a member kind.
+   :param subject: The identifiers of the sealed subject.
+   :param records: The recorded contents of the sealed subject.
+   :param format_version: The seal version to build, 1 or 2.
+   :param keys: The keys that will sign a version 2 body, in signature order.
+   :return: The unsigned seal body.
+   :raises ValueError: If the version is unsupported (``True`` and ``1.0`` are), or *keys* is given for version 1.
+
+
+.. py:function:: check_signing_keys(keys, *, project_root)
+
+   Check resolved signing keys against the project of *project_root*, immediately before they sign.
+
+   :func:`resolve_signing_keys` runs this check as it resolves; a caller
+   that holds resolved keys for a while — or was handed them — runs it again
+   right before it publishes what they signed, once with all of them:
+   ``project.json`` and the key rings are read once per call. A project-role
+   key must still be the project's pin (a rekey or revocation since then
+   refuses; a project that records a ``key_history`` but lost its pin signs
+   as the project not at all), and no key may be designated twice (a key of
+   the project's lineage signing as an identity or seed file, the project key
+   held by an identity's ring, an identity or seed-file key two rings hold).
+   Outside a project only an identity-role key two rings hold is refused, as
+   at its resolution; below an httk v1 project (which has no key lineage) the
+   keys are checked as outside a project.
+
+   :param keys: The signing keys, each a ``(role, key)`` pair.
+   :param project_root: The tree whose nearest project the keys sign in.
+   :raises SealSignerError: If a key is refused.
+
+
+.. py:function:: default_project_keys(root, refs = None)
+
+   Resolve a project's signing keys from its ``seal_keys`` member or *refs*.
+
+   The keys may be of any algorithm, as :func:`resolve_signing_keys` resolves them.
+
+   :param root: The project root whose ``seal_keys`` member is read.
+   :param refs: Key refs to use instead of the project member, when given.
+   :return: The resolved signing keys and the roles that could not be resolved.
+   :raises SealError: If the member is malformed or no key resolves.
+
+
+.. py:function:: diff_records(recorded, actual)
+
+   Diff two path-keyed record lists into discrepancies.
+
+   :param recorded: The records a seal recorded.
+   :param actual: The records the tree holds now.
+   :return: The per-path discrepancies, sorted by path.
+
+
+.. py:function:: is_project_sealed(project_root)
+
+   Return whether one project carries a seal.
+
+   :param project_root: The project root to check.
+   :return: Whether the project seal file exists.
+
+
+.. py:function:: normalize_trusted_keys(trusted_keys)
+
+   Return trust anchors as canonical keys and fingerprints, skipping junk.
+
+   :param trusted_keys: Trust anchors as ``<algorithm>:`` keys or ``sha256:`` fingerprints.
+   :return: The canonical keys and fingerprints, with unparseable entries dropped.
+
+
+.. py:function:: project_seal_path(project_root)
+
+   Return where one project's seal lives.
+
+   :param project_root: The project root whose seal path to build.
+   :return: The project seal path.
+
+
+.. py:function:: read_layered_seal(path, *, max_base_bytes = MAX_SEAL_BYTES)
+
+   Read one seal file, plain or layered, layer-aware and within its bounds.
+
+   :param path: The seal file to read.
+   :param max_base_bytes: The largest seal its kind accepts (:data:`~httk.core.project.sealing.MAX_SEAL_BYTES` by default), or ``None`` for
+       no limit.
+   :return: The seal its base holds and the layered document.
+   :raises LayeredError: If the file is layered but its framing, a layer or its base is invalid, or a bound is
+       exceeded.
+   :raises ValueError: If a plain file is not a valid seal document of a supported version.
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: read_seal(path)
+
+   Read and structurally validate one seal document.
+
+   :param path: The seal file to read.
+   :return: The parsed seal.
+   :raises ValueError: If the file is not a valid seal document of a supported version, or is a layered file,
+       which this frozen reader never unwraps (:func:`read_layered_seal` reads one).
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: release_authorities(seal, *, trusted_keys = (), accepted_algorithms = None, revoked_keys = ())
+
+   Return the keys whose signature on a release record counts against *seal*; ``None`` when it is unsigned.
+
+   This is the one rule shared by verification, input moves and collection.
+   The *base candidates* are the keys bound into a version 2 seal's
+   ``signers``, or the keys of a version 1 seal's signatures; a key is
+   *trusted* when *trusted_keys* anchors it (by key text or ``sha256:``
+   fingerprint) and *accepted_algorithms* (when given) accepts its algorithm.
+
+   - When the seal is ``valid_trusted`` (:func:`verify_layered_seal`), the
+     trusted signers authorize: the trusted base candidates and every layer
+     signer whose layer signature verified and that is trusted. A base signer
+     the policy excludes therefore never excuses a missing file of a seal
+     trusted through a layer.
+   - Otherwise only the base authorizes, exactly as before layers existed: its
+     trusted candidates when there are any, else every base candidate (a
+     signer whose key text this httk cannot read stays a candidate by its
+     exact text). A layer signer never authorizes then, so a layer appended
+     to an untrusted seal cannot excuse anything.
+
+   A seal whose base is unsigned returns ``None`` whatever layers it carries:
+   a layer adds no claims, so it never makes an unsigned seal authorize (and
+   no httk writer layers an unsigned base). A seal that does not verify (its
+   base, or any layer) authorizes nothing. A release record carrying layers
+   follows the same rule: one of its
+   signatures counts when it verified and its key is among the returned ones,
+   whether it is in the record's base or in one of its layers. A key in
+   *revoked_keys* never authorizes, in any of these cases: a revoked project
+   key is neither an anchor nor, for an untrusted seal, a base candidate.
+
+   :param seal: The seal, read with :func:`read_layered_seal`.
+   :param trusted_keys: Trust anchors as ``<algorithm>:`` keys or ``sha256:`` fingerprints.
+   :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+   :param revoked_keys: Keys that never authorize, as key texts or ``sha256:`` fingerprints (a project's
+       revoked keys, :func:`~httk.core.project.anchor.revoked_project_keys`).
+   :return: The canonical (or, for keys this httk cannot read, verbatim) key texts that authorize, or ``None``
+       when the base seal carries no signature, layers or not.
+
+
+.. py:function:: resolve_seal_keys(refs, *, project_root)
+
+   Resolve seal-key refs to available Ed25519 seeds, as released callers expect.
+
+   The refs are the released ones — ``project``, ``identity``,
+   ``identity:<short>`` and seed files, with ``identity:<short>`` the
+   identity's default key — and an unavailable ref, a key selector included,
+   is skipped as it was released, but every resolved key is the raw 32-byte seed of
+   an Ed25519 key: the contract of the callers released before other
+   algorithms existed, which use each key as Ed25519 bytes. A ref that
+   resolves to a key of another algorithm is never dropped silently — that
+   would remove a signer — but refused, also inside a list that resolves
+   Ed25519 keys too, naming the remedy: upgrade the calling distribution,
+   which needs :func:`resolve_signing_keys`.
+
+   :param refs: The key refs to resolve, in order.
+   :param project_root: The tree the ``project`` ref is discovered from.
+   :return: The resolved Ed25519 seeds and the roles that could not be resolved.
+   :raises SealError: If a ref resolves to a key of another algorithm, or no key at all could be resolved.
+
+
+.. py:function:: resolve_signing_keys(refs, *, project_root)
+
+   Resolve seal-key refs to the signing keys that are actually available, of any algorithm.
+
+   A ref is ``project`` (the project's own signing seed, discovered from
+   *project_root*), ``identity`` (the default operator identity's default
+   key), ``identity:<selector>`` (``SHORT``, ``SHORT#ALGORITHM`` or
+   ``SHORT#sha256:HEX``, resolved by
+   :func:`~httk.core.identity.resolve_identity_key`), or the path of a seed
+   file. An Ed25519 key resolves to its raw 32-byte seed, a key of another
+   algorithm to a :class:`~httk.core.crypto.PrivateKey`;
+   :func:`~httk.core.project.sealing.signing_key` turns either into a private
+   key. A ``project`` or ``identity`` role with no key here (no project, no
+   seed of its pin on this machine, no configured identity or a verify-only
+   default key) is a missing role, as released; every other failure is a
+   :class:`SealSignerError` and fails the request rather than narrowing its
+   signers (see there). This is the algorithm-agile resolver;
+   :func:`resolve_seal_keys` keeps its released Ed25519-only contract.
+
+   :param refs: The key refs to resolve, in order.
+   :param project_root: The tree the ``project`` ref is discovered from.
+   :return: The resolved keys and the roles that could not be resolved.
+   :raises SealSelectorError: If an explicit identity selector cannot sign.
+   :raises SealSignerError: If an explicit seed-file ref does not resolve, a key cannot sign with this
+       installation's backends, a role's present key cannot sign, or in a project a key is designated twice or a
+       project-role key is not the pin: one fingerprint-based check refuses that for every signature in a project.
+   :raises SealError: If no key at all could be resolved.
+
+
+.. py:function:: seal_project(project_root, *, keys = None)
+
+   Seal a project's loose files and every member's seal digests as a version 2 seal.
+
+   Every registered member must already be sealed, and every member kind must
+   have a registered handler that names its seal file (``seal_file``);
+   otherwise the project cannot be sealed.
+
+   :param project_root: The project root to seal.
+   :param keys: The signing keys, or ``None`` to use the project default.
+   :return: The project seal path.
+   :raises SealSignerError: If a signer is designated twice (a project key signing as an identity, say), or a
+       project-role key is not the project's pin when the seal is written.
+   :raises SealError: If a member is unsealed, a kind has no (recent enough) handler, no key resolves, or the seal
+       would be larger than :data:`~httk.core.project.sealing.MAX_SEAL_BYTES`.
+
+
+.. py:function:: sign_seal_body(body, keys, *, format_version = _FORMAT_VERSION)
+
+   Digest a seal body and produce one detached signature per key.
+
+   Version 1 (the default, frozen for released callers) signs
+   ``"httk-seal-v1\0" || sha256(...)`` with Ed25519 seeds; a key of another
+   algorithm is skipped with a WARNING, never an error, so an older caller
+   never fails for key reasons — except an id-ledger segment
+   (kind ``httk-idledger-segment``), which is never left without a
+   signature, because a ledger committed unsigned could not be reopened.
+   Version 2 signs
+   ``"httk-seal-v2\0" || body_shake256`` with any algorithm, and the body's
+   ``signers`` must be exactly the signers of *keys*.
+
+   :param body: The seal body, from :func:`build_seal_body` for seals.
+   :param keys: The signing keys, each a ``(role, key)`` pair.
+   :param format_version: The signature version, 1 or 2.
+   :return: The hex body digest (``body_sha256`` or ``body_shake256``) and the detached signatures.
+   :raises ValueError: If *format_version* is unsupported (``True`` and ``1.0`` are), or a version 2 body does not
+       bind exactly the signers of *keys*.
+   :raises SealError: If keys were given for a version 1 id-ledger segment, but none of them could sign it.
+
+
+.. py:function:: unseal_project(project_root)
+
+   Remove a project's seal.
+
+   :param project_root: The project root to unseal.
+
+
+.. py:function:: verify_layered_seal(seal, *, trusted_keys = (), expected_roles = (), accepted_algorithms = None, max_base_bytes = MAX_SEAL_BYTES)
+
+   Verify one seal and its signature layers at signature level, of any seal kind and version.
+
+   The base seal verifies as :func:`~httk.core.project.sealing.verify_seal_body` verifies it, and the
+   layers as :func:`~httk.core.project.layers.verify_layered` verifies them:
+   the seal is ``valid_trusted`` when any checkable signature, in the base or
+   a layer, is trusted under *trusted_keys* and *accepted_algorithms*, and
+   ``unverifiable`` only when it is not otherwise trusted. A layered seal's
+   verdict carries the base and per-layer results in
+   :attr:`SealVerification.layered`; a file whose layered framing is invalid
+   is ``invalid``. Subject-level checks are done by :func:`verify_project`.
+
+   :param seal: A seal read with :func:`read_layered_seal`, or the path of a seal file.
+   :param trusted_keys: Trust anchors as ``<algorithm>:`` keys or ``sha256:`` fingerprints.
+   :param expected_roles: Signing roles the base seal is expected to carry.
+   :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+   :param max_base_bytes: The largest seal its kind accepts when reading a path (:data:`~httk.core.project.sealing.MAX_SEAL_BYTES` by
+       default), or ``None`` for no limit.
+   :return: The overall signature verdict.
+   :raises ValueError: If a plain file is not a valid seal document.
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: verify_project(project_root, *, trusted_keys = (), deep = True)
+
+   Verify a project's seal and, when deep, every member seal it references.
+
+   The project seal may carry signature layers, verified as
+   :func:`verify_layered_seal` verifies them; member seals are bound by the
+   digests of their base bytes. The seal must be a project seal whose subject names exactly this project
+   (the ``project_id`` of ``project.json``), with unique, well-formed records
+   whose members keep their recorded kind and identifier. Signers count as
+   trusted only when their algorithm is among the project's
+   ``accepted_signature_algorithms`` (when set); anchors of other
+   algorithms are not handed to the member handlers either, and while the
+   policy restricts anything a ``sha256:`` fingerprint anchor reaches them
+   only when it names a key-text anchor or a local identity key of an
+   accepted algorithm. A key the project has revoked is never an anchor.
+
+   :param project_root: The project root to verify.
+   :param trusted_keys: Trust anchors to classify the signers against.
+   :param deep: Whether to delegate to each member handler's own verification.
+   :return: The flat report of every verdict, with an overall ``ok``.
+
+
+.. py:function:: verify_seal(path, *, trusted_keys = (), expected_roles = (), accepted_algorithms = None)
+
+   Verify one seal's body digest and signatures, and classify the signers.
+
+   This checks the seal against itself, not against the subject: the
+   signatures must verify, and the seal is trusted when a verifying signer is
+   a pinned key or fingerprint of an accepted algorithm. Subject-level checks
+   are done by :func:`verify_project`.
+
+   :param path: The seal file to verify.
+   :param trusted_keys: Trust anchors as ``<algorithm>:`` keys or ``sha256:`` fingerprints.
+   :param expected_roles: Signing roles the seal is expected to carry.
+   :param accepted_algorithms: The algorithms whose signers may count as trusted, or ``None`` for all.
+   :return: The signature verdict.
+   :raises ValueError: If the file is not a valid seal document.
+   :raises OSError: If the file cannot be read.
+
+
+.. py:function:: write_seal(path, body, keys)
+
+   Sign a seal body and write the seal document atomically.
+
+   The body's own ``format_version`` selects how it is signed and whether the
+   digest is recorded as ``body_sha256`` (version 1) or ``body_shake256``
+   (version 2).
+
+   :param path: Where to write the seal document.
+   :param body: The seal body from :func:`build_seal_body`.
+   :param keys: The signing keys, each a ``(role, key)`` pair.
+   :return: The written seal path.
+   :raises SealError: If no signing key is available, none of *keys* can sign a version 1 body, or the seal would
+       be larger than :data:`~httk.core.project.sealing.MAX_SEAL_BYTES`, the one limit every seal reader applies.
+   :raises ValueError: If the body's version is not one this httk writes.
+
+
+.. py:data:: BLOCKED
+   :value: 'blocked'
+
+
+.. py:data:: CURRENT
+   :value: 'current'
+
+
+.. py:data:: NOT_APPLICABLE
+   :value: 'not_applicable'
+
+
+.. py:data:: UPGRADEABLE
+   :value: 'upgradeable'
+
+
+.. py:class:: Freshness
+
+   How one document stands against the current keys of its continuing signers.
+
+   :param status: :data:`CURRENT`, :data:`UPGRADEABLE`, :data:`NOT_APPLICABLE` or :data:`BLOCKED`.
+   :param reason: Why the document has its status.
+   :param signers: For an upgradeable document, the signers of the layer it needs, in signing order.
+
+
+   .. py:attribute:: status
+      :type:  str
+
+
+   .. py:attribute:: reason
+      :type:  str
+
+
+   .. py:attribute:: signers
+      :type:  tuple[LayerSigner, ...]
+      :value: ()
+
+
+
+.. py:class:: ProjectMemberDiscovery
+
+   Bases: :py:obj:`Protocol`
+
+
+   The optional capability of a member handler to find the members of its kind below a project root.
+
+   ``httk project upgrade`` asks every installed handler with this
+   capability, and reports each member it finds that the project never
+   registered as :data:`BLOCKED`, naming the remedy, rather than skipping
+   its documents silently. A handler without it is not asked.
+
+
+   .. py:method:: discover_member_roots(project_root)
+
+      Return the root of every member of this kind below *project_root*, registered or not.
+
+      :param project_root: The project root.
+      :return: The member roots found.
+
+
+
+.. py:class:: ProjectMemberRoot
+
+   Bases: :py:obj:`Protocol`
+
+
+   The optional capability of a member handler to find a standalone member outside any project.
+
+   ``httk project upgrade PATH`` outside a project asks every installed
+   handler with this capability, and upgrades the member it finds alone,
+   through its :class:`ProjectMemberUpgrade` capability.
+
+
+   .. py:method:: standalone_member_root(start)
+
+      Return the root of the member of this kind at or above *start*, or ``None``.
+
+      :param start: Where to search from.
+      :return: The member root, or ``None`` when there is none.
+
+
+
+.. py:class:: ProjectMemberUpgrade
+
+   Bases: :py:obj:`Protocol`
+
+
+   The optional capability of a member handler to plan and apply the upgrade of its own documents.
+
+   ``httk project upgrade`` needs it (beyond
+   :class:`~httk.core.project.members.ProjectMemberHandler`) for every
+   member; a member whose handler lacks it is reported blocked, naming its
+   distribution as too old. Core checks that the member root and every
+   returned path stay inside the project.
+
+
+   .. py:method:: plan_upgrade(member_root, context)
+
+      Classify every signed document of this member; change nothing.
+
+      Typically each document is classified with :func:`~httk.core.project.upgrade.plan_seal_layer`, or
+      with :meth:`UpgradeContext.classify` over its own verification.
+
+      :param member_root: This member's root directory.
+      :param context: The anchors, the policy and the continuity to classify against.
+      :return: One item per signed document.
+
+
+
+   .. py:method:: apply_upgrade(member_root, item, context)
+
+      Add the layer one upgradeable item of this member needs, by the member's own rules.
+
+      A document the member writes itself may use :func:`~httk.core.project.upgrade.apply_layer`; one
+      another owner writes is layered through that owner.
+
+      :param member_root: This member's root directory.
+      :param item: One upgradeable item :meth:`plan_upgrade` returned.
+      :param context: The same context.
+      :return: The item afterwards: :data:`CURRENT`, or :data:`BLOCKED` naming why.
+
+
+
+.. py:class:: SignerContinuity
+
+   Who may add a signature layer here: the project's key lineage and the local identities' key rings.
+
+   Read once per command with :func:`signer_continuity`; every key is named by its ``sha256:`` fingerprint.
+
+   :param project_key: The project's current (pinned) key text, or ``None`` outside a project or without a pin.
+   :param project_keys: The project's continuity set: the pinned key and the ``former`` keys.
+   :param revoked: The project's revoked keys.
+   :param rings: Every configured identity's key ring, by short name.
+   :param defaults: Every configured identity's default key text, or ``None`` when it has no usable default.
+   :param ambiguous: The keys several rings hold, or a ring and the project's key lineage.
+   :param accepted_algorithms: The project's accepted signature algorithms, or ``None`` when every one is
+       accepted (also outside a project): only a verified signature whose algorithm it accepts continues.
+
+
+   .. py:attribute:: project_key
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: project_keys
+      :type:  frozenset[str]
+
+
+   .. py:attribute:: revoked
+      :type:  frozenset[str]
+
+
+   .. py:attribute:: rings
+      :type:  collections.abc.Mapping[str, frozenset[str]]
+
+
+   .. py:attribute:: defaults
+      :type:  collections.abc.Mapping[str, str | None]
+
+
+   .. py:attribute:: ambiguous
+      :type:  frozenset[str]
+
+
+   .. py:attribute:: accepted_algorithms
+      :type:  frozenset[str] | None
+      :value: None
+
+
+
+.. py:class:: UpgradeContext
+
+   Everything a planner needs, passed explicitly to every member handler.
+
+   :param project_root: The project root, or ``None`` for a standalone member.
+   :param trusted_keys: The trust anchors documents must verify ``valid_trusted`` against (never a revoked key).
+   :param accepted_algorithms: The project's accepted signature algorithms, or ``None`` for all.
+   :param continuity: The project's key lineage and the local key rings.
+   :param layer_root: The trusted directory layers are published below without following a link: the project
+       root, or a standalone member's root; ``None`` when neither is known.
+
+
+   .. py:attribute:: project_root
+      :type:  pathlib.Path | None
+
+
+   .. py:attribute:: trusted_keys
+      :type:  tuple[str, ...]
+
+
+   .. py:attribute:: accepted_algorithms
+      :type:  tuple[str, ...] | None
+
+
+   .. py:attribute:: continuity
+      :type:  SignerContinuity
+
+
+   .. py:attribute:: layer_root
+      :type:  pathlib.Path | None
+      :value: None
+
+
+
+   .. py:method:: classify(verdict, verified, *, present = (), reason = '', remedy = '', algorithms = None)
+
+      Classify one document against this context's continuity and policy (:func:`document_freshness`).
+
+      :param verdict: The document's overall signature-level verdict.
+      :param verified: Key texts or ``sha256:`` fingerprints of the signatures that verified.
+      :param present: Key texts or fingerprints of every other signature the document carries.
+      :param reason: Why the document has its verdict.
+      :param remedy: How to re-create the document, should it have lost trust through a revoked key.
+      :param algorithms: The algorithm of each verified signer, parallel to *verified*; pass it whenever the
+          verification reports it, since under a policy a signer of unknown algorithm never continues.
+      :return: The document's freshness.
+      :raises ValueError: If *algorithms* is not parallel to *verified*.
+
+
+
+   .. py:method:: signing_keys(signers)
+
+      Return the private keys of a layer's signers: the project's pinned seed, an identity's default key.
+
+      :param signers: The layer's ``(role, key text)`` signers, as :class:`Freshness` names them.
+      :return: ``(role, key)`` pairs, in order.
+      :raises ValueError: If a key is not the current key of a continuing signer, or cannot sign here.
+
+
+
+.. py:class:: UpgradeItem
+
+   One signed document an upgrade covers, and how it stands.
+
+   :param kind: What the document is: ``project-seal``, ``manifest``, or a kind a member handler names.
+   :param path: The document's absolute path.
+   :param status: :data:`CURRENT`, :data:`UPGRADEABLE`, :data:`NOT_APPLICABLE` or :data:`BLOCKED`.
+   :param reason: Why it has its status, or what was done.
+   :param signers: For an upgradeable document, the signers of the layer it needs.
+   :param expected_sha256: The SHA-256 of the exact file bytes it was classified from; a layer is added only
+       while the file still holds them.
+   :param member: The member's relpath below the project root, for a member's document.
+   :param subject: A handler's own name for the document (a job key, say), or empty.
+   :param layered: Whether the file it was classified from already carries signature layers.
+
+
+   .. py:attribute:: kind
+      :type:  str
+
+
+   .. py:attribute:: path
+      :type:  pathlib.Path
+
+
+   .. py:attribute:: status
+      :type:  str
+
+
+   .. py:attribute:: reason
+      :type:  str
+
+
+   .. py:attribute:: signers
+      :type:  tuple[LayerSigner, ...]
+      :value: ()
+
+
+
+   .. py:attribute:: expected_sha256
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: member
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: subject
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: layered
+      :type:  bool
+      :value: False
+
+
+
+   .. py:method:: as_mapping()
+
+      Return the item as a JSON-compatible mapping.
+
+      :return: The kind, path, status, reason, signers (role and fingerprint), member and subject.
+
+
+
+.. py:class:: UpgradeReport
+
+   What one ``httk project upgrade`` run found, or did.
+
+   :param root: The project root, or the standalone member's root.
+   :param items: Every signed document covered, members' first, then the project seal and the manifest.
+   :param check: Whether this was a ``--check`` run, which changes nothing.
+   :param standalone: Whether *root* is a standalone member outside any project.
+
+
+   .. py:attribute:: root
+      :type:  pathlib.Path
+
+
+   .. py:attribute:: items
+      :type:  tuple[UpgradeItem, ...]
+
+
+   .. py:attribute:: check
+      :type:  bool
+
+
+   .. py:attribute:: standalone
+      :type:  bool
+      :value: False
+
+
+
+   .. py:property:: exit_code
+      :type: int
+
+
+      1 when a document is blocked, 5 when ``--check`` finds an upgradeable one, else 0.
+
+
+   .. py:property:: layered
+      :type: bool
+
+
+      Whether some document carries, or would carry, signature layers, which released httk cannot read.
+
+
+.. py:function:: document_freshness(verdict, verified, continuity, *, present = (), reason = '', remedy = '', algorithms = None, accepted_algorithms = None)
+
+   Classify one document from its signature-level verification against the continuing signers.
+
+   *verified* are the signers whose signatures verified (in the base or a
+   layer); *present* adds every other key that has a signature in the
+   document, also one this installation cannot check, so a signature by a
+   current key always counts as present. The document is upgradeable
+   (:func:`needs_layer`) when it is ``valid_trusted`` and some continuing
+   signer's current key — the project's pinned key, or an identity's default
+   key — has no signature in it.
+
+   Only a verified signer whose algorithm the accepted-algorithm policy
+   accepts continues: the policy is *accepted_algorithms*, else the
+   project's (:attr:`SignerContinuity.accepted_algorithms`). A signer's
+   algorithm is taken from *algorithms*, parallel to *verified* (as a
+   verification report's ``signer_algorithms`` is), or from its key text; a
+   bare fingerprint without its algorithm never continues under a policy.
+   Ambiguity and presence count every signer.
+
+   :param verdict: The document's overall signature-level verdict.
+   :param verified: Key texts or ``sha256:`` fingerprints of the signatures that verified.
+   :param continuity: The project's key lineage and the local key rings, from :func:`signer_continuity`.
+   :param present: Key texts or fingerprints of every other signature the document carries.
+   :param reason: Why the document has its verdict, for a blocked document's reason.
+   :param remedy: How to re-create the document, for one that lost trust through a revoked key.
+   :param algorithms: The algorithm of each verified signer, parallel to *verified*, or ``None``.
+   :param accepted_algorithms: The accepted-algorithm policy, or ``None`` for the continuity's.
+   :return: The document's freshness.
+   :raises ValueError: If *algorithms* is not parallel to *verified*.
+
+
+.. py:function:: needs_layer(verdict, verified, continuity, *, present = (), algorithms = None, accepted_algorithms = None)
+
+   Return whether a ``valid_trusted`` document lacks a signature by some continuing signer's current key.
+
+   :param verdict: The document's overall signature-level verdict.
+   :param verified: Key texts or ``sha256:`` fingerprints of the signatures that verified.
+   :param continuity: The project's key lineage and the local key rings, from :func:`signer_continuity`.
+   :param present: Key texts or fingerprints of every other signature the document carries.
+   :param algorithms: The algorithm of each verified signer, parallel to *verified*, or ``None``.
+   :param accepted_algorithms: The accepted-algorithm policy, or ``None`` for the continuity's.
+   :return: Whether :func:`document_freshness` classifies the document :data:`UPGRADEABLE`.
+   :raises ValueError: If *algorithms* is not parallel to *verified*.
+
+
+.. py:function:: signer_continuity(project_root = None)
+
+   Read the project's key lineage and the local identities' key rings, once.
+
+   :param project_root: The project root, or ``None`` outside any project (only the rings then count).
+   :return: The continuity of this project and machine.
+   :raises ValueError: If ``project.json``, its ``key_history`` or a key file of a configured identity is
+       malformed or unsafe.
+
+
+.. py:function:: upgrade_hint(program = 'httk')
+
+   Return the one-line hint a command prints, once, on stderr, when some document is upgradeable.
+
+   Only the outermost command line prints it; libraries never print or log it.
+
+   :param program: The command's program name.
+   :return: The hint text.
+
+
+.. py:function:: upgrade_hint_needed(documents, continuity, *, accepted_algorithms = None)
+
+   Return whether the verification results a command already has show an upgradeable document.
+
+   Each document is its overall verdict and the fingerprints (or key texts)
+   of its verified signers, as a verification report lists them, optionally
+   followed by their algorithms (the report's ``signer_algorithms``),
+   compared against *continuity* read once. Under an accepted-algorithm
+   policy (*accepted_algorithms*, else the continuity's) a signer continues
+   only when its algorithm is known and accepted, as in
+   :func:`document_freshness`. A document whose missing current key uses an
+   algorithm this installation cannot check is not counted, as its signature
+   could be present but unverified here. Blocked and not-applicable
+   documents never count.
+
+   :param documents: ``(verdict, verified signers)`` or ``(verdict, verified signers, their algorithms)`` per
+       document.
+   :param continuity: The project's key lineage and the local key rings, from :func:`signer_continuity`.
+   :param accepted_algorithms: The accepted-algorithm policy, or ``None`` for the continuity's.
+   :return: Whether to print :func:`upgrade_hint`.
+
+
+.. py:function:: upgrade_project(start = None, *, trusted_keys = (), check = False)
+
+   Plan, and unless *check*, apply the layers that bring a project's signed documents up to date.
+
+   The nearest project of *start* is covered: its members' documents through
+   their handlers (:class:`ProjectMemberUpgrade`), the project seal and the
+   project manifest. Outside a project, a standalone member found through
+   :class:`ProjectMemberRoot` is covered alone. Every document is classified
+   by the same planner (:func:`document_freshness`); only an upgradeable one
+   is layered, and only with *check* false. Base bytes never change, so any
+   order is correct and a rerun continues an interrupted run. Before it
+   layers anything, a run removes the temporary files a killed atomic write
+   left in ``httk_project``, sparing every path the manifest or the seal
+   records.
+
+   :param start: Where to discover the project (or standalone member) from; the working directory by default.
+   :param trusted_keys: Explicit trust anchors: keys, ``sha256:`` fingerprints, or ``*.pub`` files. They make
+       documents trusted, never continuing; a revoked key is never an anchor.
+   :param check: Report only; change nothing.
+   :return: Every document's class, or the outcome of its layer.
+   :raises ValueError: If there is neither a project nor a standalone member, or the anchors, ``project.json``
+       or a key ring are malformed.
+
+

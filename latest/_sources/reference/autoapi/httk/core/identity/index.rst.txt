@@ -1,0 +1,692 @@
+httk.core.identity
+==================
+
+.. py:module:: httk.core.identity
+
+.. autoapi-nested-parse::
+
+   Per-user operator identity: key rings, named identities, and signatures.
+
+   An *operator identity* is the attribution recorded on a document a user
+   publishes — a name, an email, and a ring of signing keys with one default key:
+   the composite ``mldsa87-ed448-shake256`` by default where this installation
+   supports it, otherwise Ed25519. It says *who* published something and never
+   *what they may do*: a signature is attribution, never authorization.
+
+   Identity keys live under ``config_home()/"keys"`` and the named-identity
+   configuration lives in ``config_home()/"identity.json"``. Both honour
+   ``HTTK_CONFIG_HOME`` through :func:`httk.core.userdirs.config_home`, so a test
+   or an isolated run redirects the whole per-user identity store with one
+   environment variable.
+
+   Every key is immutable. A key ring is the identity's *legacy slot*
+   ``keys/identity-<short>.seed`` and ``.pub`` — the files released httk reads,
+   which only ever hold an Ed25519 key — plus one exclusively created pair
+   ``keys/identity-<short>~<fpr16>.seed`` and ``.pub`` per further key, where
+   ``<fpr16>`` is the first 16 hex digits of the key's ``sha256:`` fingerprint.
+   A pair whose seed is absent is a *verify-only* member; a pair that cannot be
+   read as one key (a public key file missing, malformed or not matching its
+   name) is an *orphan*, which listings skip and name, and which never signs. The
+   default key is the pointer file ``keys/identity-<short>.default``, holding the
+   key's ``sha256:<fingerprint>`` line; moving it is one atomic replacement of
+   that file. ``identity.json`` stays exactly as released httk writes it, so a
+   released writer of it never loses the pointer.
+
+   Signing is optional by construction: a caller with no identity key returns the
+   document unchanged, and a verifier accepts an unsigned document. That is what
+   keeps a mixed deployment — some installations with keys, some without — working.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   httk.core.identity.IDENTITY_CONFIG_FORMAT
+   httk.core.identity.IDENTITY_CONFIG_FORMAT_VERSION
+   httk.core.identity.IDENTITY_SIGNATURE_DOMAIN
+   httk.core.identity.IDENTITY_KEY_MEMBER
+   httk.core.identity.IDENTITY_SIGNATURE_MEMBER
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   httk.core.identity.OperatorIdentity
+   httk.core.identity.IdentitySelector
+   httk.core.identity.IdentityKey
+   httk.core.identity.DocumentSignature
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   httk.core.identity.keys_home
+   httk.core.identity.identity_config_path
+   httk.core.identity.read_identity_config
+   httk.core.identity.write_identity_config
+   httk.core.identity.identity_key_paths
+   httk.core.identity.configured_operator_identity
+   httk.core.identity.identity_ring
+   httk.core.identity.resolve_identity_key
+   httk.core.identity.normalize_identity_selector
+   httk.core.identity.identity_for_key
+   httk.core.identity.resolve_operator_identity
+   httk.core.identity.ensure_identity_key
+   httk.core.identity.initialize_identity
+   httk.core.identity.import_v1_identity
+   httk.core.identity.add_identity
+   httk.core.identity.set_default_identity
+   httk.core.identity.remove_identity
+   httk.core.identity.rekey_identity
+   httk.core.identity.use_identity_key
+   httk.core.identity.add_identity_key
+   httk.core.identity.remove_identity_key
+   httk.core.identity.identity_private_key
+   httk.core.identity.identity_seed
+   httk.core.identity.identity_public_key
+   httk.core.identity.local_public_keys
+   httk.core.identity.signature_digest
+   httk.core.identity.sign_document
+   httk.core.identity.verify_document
+
+
+Module Contents
+---------------
+
+.. py:data:: IDENTITY_CONFIG_FORMAT
+   :value: 'httk-identity'
+
+
+.. py:data:: IDENTITY_CONFIG_FORMAT_VERSION
+   :value: 1
+
+
+.. py:data:: IDENTITY_SIGNATURE_DOMAIN
+   :value: b'httk-identity-v2\x00'
+
+
+.. py:data:: IDENTITY_KEY_MEMBER
+   :value: 'operator_key'
+
+
+.. py:data:: IDENTITY_SIGNATURE_MEMBER
+   :value: 'signature'
+
+
+.. py:function:: keys_home()
+
+   Return where this user's identity keys live.
+
+   :return: Per-user identity key directory.
+
+
+.. py:function:: identity_config_path()
+
+   Return the path of this user's identity configuration file.
+
+   :return: Per-user identity configuration path.
+
+
+.. py:function:: read_identity_config()
+
+   Read the identity configuration, returning an empty mapping if absent.
+
+   A document of an unrecognized format or version is refused by name rather
+   than read as if its members meant what this implementation means by them.
+
+   :return: Identity configuration members, or an empty mapping when no file exists.
+   :raises ValueError: If the file is not a supported identity configuration document.
+
+
+.. py:function:: write_identity_config(values)
+
+   Write a versioned identity configuration atomically and durably.
+
+   :param values: Identity configuration members to write.
+   :return: Path of the written configuration file.
+
+
+.. py:function:: identity_key_paths(short)
+
+   Return the paths of an identity's legacy slot: its seed and public key.
+
+   The legacy slot is the one key file pair released httk reads. It holds an
+   Ed25519 key or nothing; the identity's other keys are ring pairs (see
+   :func:`identity_ring`), and its default key is the one
+   :func:`resolve_operator_identity` resolves.
+
+   :param short: Named identity short name.
+   :return: Seed path followed by public-key path.
+   :raises ValueError: If ``short`` is not a valid identity short name.
+
+
+.. py:class:: OperatorIdentity
+
+   One configured operator attribution identity.
+
+   :param short: Named identity short name, or ``None`` for the default identity.
+   :param name: Operator name.
+   :param email: Operator email address.
+   :param seed_path: Path of the signing seed — the selected key's, by default the
+       identity's default key — or ``None`` when there is none to sign with.
+
+
+   .. py:attribute:: short
+      :type:  str | None
+
+
+   .. py:attribute:: name
+      :type:  str
+
+
+   .. py:attribute:: email
+      :type:  str
+
+
+   .. py:attribute:: seed_path
+      :type:  pathlib.Path | None
+
+
+   .. py:property:: label
+      :type: str
+
+
+      Return the ``Name <email>`` attribution label.
+
+      :return: The operator's attribution label.
+
+
+.. py:function:: configured_operator_identity()
+
+   Resolve the configured default operator identity, if one exists.
+
+   :return: The resolved default identity, or ``None`` when no identity is configured.
+   :raises ValueError: If the configured identities are malformed or ambiguous, or the
+       default identity's ring has several keys and no usable default.
+
+
+.. py:class:: IdentitySelector
+
+   A selector of one key of one identity's ring.
+
+   ``SHORT`` selects the default key, ``SHORT#ALGORITHM`` the only key of that
+   algorithm, and ``SHORT#sha256:HEX`` the key whose fingerprint starts with
+   at least 8 hex digits.
+
+   :param short: The identity short name.
+   :param algorithm: A signature algorithm name, or ``None``.
+   :param fingerprint_prefix: ``sha256:`` and 8 to 64 lowercase hex digits, or ``None``.
+
+
+   .. py:attribute:: short
+      :type:  str
+
+
+   .. py:attribute:: algorithm
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: fingerprint_prefix
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:method:: from_text(text)
+      :classmethod:
+
+
+      Parse ``SHORT``, ``SHORT#ALGORITHM`` or ``SHORT#sha256:HEX``.
+
+      :param text: The selector text.
+      :return: The parsed selector.
+      :raises ValueError: If the selector is malformed.
+
+
+
+   .. py:property:: text
+      :type: str
+
+
+      The selector text.
+
+
+.. py:class:: IdentityKey
+
+   One key of an identity's key ring.
+
+   :param short: The identity whose ring holds the key.
+   :param public_key: The canonical ``<algorithm>:<base64>`` public key text.
+   :param seed_path: The key's seed, or ``None`` for a verify-only key.
+   :param public_path: The key's public-key file.
+   :param legacy: Whether the key is the identity's legacy slot.
+   :param default: Whether the key is the identity's default key.
+   :param ambiguous: Whether another identity's ring holds the same key.
+
+
+   .. py:attribute:: short
+      :type:  str
+
+
+   .. py:attribute:: public_key
+      :type:  str
+
+
+   .. py:attribute:: seed_path
+      :type:  pathlib.Path | None
+
+
+   .. py:attribute:: public_path
+      :type:  pathlib.Path
+
+
+   .. py:attribute:: legacy
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: default
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: ambiguous
+      :type:  bool
+      :value: False
+
+
+
+   .. py:property:: algorithm
+      :type: str
+
+
+      The key's signature algorithm.
+
+
+   .. py:property:: fingerprint
+      :type: str
+
+
+      The key's full ``sha256:`` fingerprint.
+
+
+   .. py:property:: selector
+      :type: str
+
+
+      Return the normalized selector of exactly this key, ``SHORT#sha256:<fingerprint>``.
+
+
+.. py:function:: identity_ring(short)
+
+   Return the key ring of one configured identity: its legacy slot first, then its pairs.
+
+   Every key file is checked as it is read: no symlinks, an independent
+   regular file of this user, a private seed, a bounded size, and a pair's
+   public key matching the fingerprint in its name. A pair that cannot be
+   read as one key is an orphan: it is skipped and named in a WARNING.
+
+   :param short: A configured identity short name.
+   :return: The ring's keys; none is marked default when the ring has no usable default.
+   :raises ValueError: If the identity is unknown or a key file fails its checks.
+
+
+.. py:function:: resolve_identity_key(selector = None, *, signing = True)
+
+   Resolve a key selector to one key of a configured identity's ring.
+
+   This is the one resolver of every selector: ``SHORT`` is the default key,
+   ``SHORT#ALGORITHM`` the only key of that algorithm, and
+   ``SHORT#sha256:HEX`` the key with that fingerprint prefix (at least 8 hex
+   digits). ``None`` is the default identity's default key.
+
+   :param selector: The selector, or ``None`` for the default identity's default key.
+   :param signing: Also refuse a verify-only key and a key another identity's ring holds.
+   :return: The selected key.
+   :raises ValueError: If the selector is malformed or matches no key or several, the
+       identity is unknown, or, when *signing*, the key cannot sign or is ambiguous.
+
+
+.. py:function:: normalize_identity_selector(selector)
+
+   Return the form of a selector to persist: a key criterion becomes the full fingerprint.
+
+   ``SHORT`` stays ``SHORT``, so it keeps following the identity's default
+   key; ``SHORT#ALGORITHM`` and ``SHORT#sha256:PREFIX`` become
+   ``SHORT#sha256:<full fingerprint>``, so a key added later can never change
+   what a persisted selector names.
+
+   :param selector: The selector to normalize.
+   :return: The normalized selector.
+   :raises ValueError: If the selector is malformed, or its criterion matches no key or several.
+
+
+.. py:function:: identity_for_key(key_text)
+
+   Return the configured identity whose key ring holds a key.
+
+   :param key_text: Public key text, ``<algorithm>:<base64>`` or bare base64 meaning Ed25519.
+   :return: The identity short name, or ``None`` when no ring holds the key.
+   :raises ValueError: If the key text is malformed, a key file fails its checks, or several
+       identities' rings hold the key (until it is removed from one with ``httk identity remove-key``).
+
+
+.. py:function:: resolve_operator_identity(selector)
+
+   Resolve a configured identity, a key selector, or a literal ``Name <email>`` label.
+
+   A short name signs with the identity's default key, ``SHORT#ALGORITHM`` or
+   ``SHORT#sha256:HEX`` with the selected key (see
+   :func:`resolve_identity_key`), and a literal label attributes without a
+   configured identity while signing with the default identity's default key.
+
+   :param selector: A configured short name, a key selector, a literal ``Name <email>`` label,
+       or ``None`` for the default.
+   :return: The resolved operator identity.
+   :raises ValueError: If the selector is malformed, unknown, or the default is unresolvable.
+
+
+.. py:function:: ensure_identity_key(short, *, algorithm = None)
+
+   Create a key for an identity whose ring has none; return its default key's files.
+
+   An existing legacy-slot seed is adopted with the hardened key semantics
+   (its mode is restricted, a seed still being written is waited for). With
+   no *algorithm* the new key is Ed25519 in the legacy slot, as released;
+   ``default`` uses the default algorithm (the composite where available,
+   otherwise Ed25519 with a WARNING). An Ed25519 key goes into the legacy
+   slot, any other into a ring pair. An explicit *algorithm* that differs from
+   the existing default key is refused.
+
+   :param short: Named identity short name.
+   :param algorithm: ``ed25519``, ``mldsa87-ed448-shake256``, ``default``, or ``None`` for Ed25519.
+   :return: Seed path followed by public-key path of the default key.
+   :raises ValueError: If a key file is malformed or unsafe, or conflicts with *algorithm*.
+   :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm cannot run here.
+
+
+.. py:function:: initialize_identity(name, email, *, algorithm = None)
+
+   Establish the per-user operator identity when it is not configured.
+
+   If a default identity already resolves, this function leaves the identity
+   store untouched and reports that identity. If identities exist but no
+   default can resolve, it refuses because choosing one is an operator action.
+   Otherwise it derives a short name from *email* and creates the first named
+   identity, which becomes the default.
+
+   :param name: Operator name to record.
+   :param email: Operator email address to record.
+   :param algorithm: Signature algorithm of a new key, ``default``, or ``None`` for the default.
+   :return: Whether an identity was created, and the configured identity.
+   :raises ValueError: If identities are ambiguous, the name/email are invalid, or an
+       explicit *algorithm* conflicts with the existing identity's default key.
+   :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm cannot run here.
+
+
+.. py:function:: import_v1_identity(source = None)
+
+   Import name, email, and public identity from a legacy ``~/.httk`` tree.
+
+   When no named identity is configured, a legacy name and email create the
+   first named identity. If an identity already exists, legacy name and email
+   are skipped rather than recorded. Legacy 64-byte private key material is
+   deliberately left untouched.
+
+   :param source: Legacy configuration root, or the default legacy home.
+   :return: The created identity's ``short``, ``name``, and ``email`` when one
+       was created, plus ``legacy_public_key`` when a legacy public key was found.
+   :raises FileNotFoundError: If the legacy configuration file is absent.
+
+
+.. py:function:: add_identity(short, name, email, *, make_default = False, algorithm = None)
+
+   Create and configure one named operator identity and its first signing key.
+
+   The first identity added becomes the default; a later identity becomes the
+   default only when ``make_default`` is set. When a default is already
+   configured it is left in place unless overridden. An Ed25519 key goes into
+   the identity's legacy slot, which released httk reads too; a key of another
+   algorithm into a ring pair. Key files that an earlier identity of the same
+   short name left behind are renamed to ``removed-<short>-<fpr16>.*`` first,
+   so a new identity never inherits old keys.
+
+   :param short: Short identity name matching ``[a-z0-9][a-z0-9_-]*``.
+   :param name: Operator name.
+   :param email: Operator email address.
+   :param make_default: Whether to make this identity the default.
+   :param algorithm: Signature algorithm of the new key (``ed25519`` or
+       ``mldsa87-ed448-shake256``), ``default``, or ``None`` for the default: the
+       composite where available, otherwise Ed25519 with a WARNING.
+   :return: The resulting identity configuration members.
+   :raises ValueError: If the short name is taken or the name/email are unforwardable.
+   :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm cannot run here.
+
+
+.. py:function:: set_default_identity(short)
+
+   Select the default named operator identity.
+
+   :param short: Short name of a configured identity.
+   :return: The resulting identity configuration members.
+   :raises ValueError: If ``short`` is not a configured identity.
+
+
+.. py:function:: remove_identity(short)
+
+   Remove one named identity and take its keys out of every ring.
+
+   The identity leaves ``identity.json`` first; then its key files are
+   renamed to ``keys/removed-<short>-<fpr16>.*``, so they belong to no ring
+   and a later identity of the same short name never inherits them. They are
+   kept, and ``httk identity add-key`` imports one again.
+
+   :param short: Short name of a configured identity.
+   :return: The resulting identity configuration members.
+   :raises ValueError: If ``short`` is not configured, or is the default while others remain.
+
+
+.. py:function:: rekey_identity(short = None, *, algorithm = None)
+
+   Give a named identity a fresh default key, keeping every older key in its ring.
+
+   The fresh key is created as an immutable ring pair
+   ``keys/identity-<short>~<fpr16>.seed`` and ``.pub``; then the identity's
+   default-key pointer file moves to it in one atomic replacement.
+   The identity's name, email and short name stay the same, and older keys
+   stay ring members: local, trusted and selectable as ``SHORT#sha256:HEX``.
+   An interruption before the pointer moves leaves an ordinary non-default
+   member, which ``httk identity use-key`` can still choose.
+
+   :param short: The identity to rekey, or ``None`` for the default identity.
+   :param algorithm: Algorithm of the fresh key, ``default``, or ``None`` for the default.
+   :return: The identity, the fresh key's text, algorithm and fingerprint, and the
+       previous default key's fingerprint (or ``None``).
+   :raises ValueError: If the identity is unknown or a key file fails its checks.
+   :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm cannot run here.
+
+
+.. py:function:: use_identity_key(selector)
+
+   Make the selected key its identity's default key: one atomic replacement of its pointer file.
+
+   :param selector: A key selector (see :func:`resolve_identity_key`).
+   :return: The new default key.
+   :raises ValueError: If the selector does not select exactly one key that can sign here.
+
+
+.. py:function:: add_identity_key(short, path)
+
+   Import a seed (``*.seed``) or public key (``*.pub``) file into an identity's ring as a new pair.
+
+   This carries a ring to another machine — a ``.pub`` file makes a
+   verify-only member, and importing its ``.seed`` later completes it — and
+   folds in a key another identity holds, which then stays ambiguous until
+   it is removed from one ring. It also restores an incomplete pair (an
+   orphan) of the ring: importing a seed of the key its name carries — the
+   orphan's own intact seed file included — rewrites its public key file
+   from that seed and creates its seed file when it is missing. The default
+   key is unchanged.
+
+   :param short: A configured identity short name.
+   :param path: The key file; its suffix says whether it is a seed or a public key.
+   :return: The imported key.
+   :raises ValueError: If the file is unsafe or malformed, the ring already holds the key, or an incomplete pair
+       of the key holds another seed or would be restored from a public key.
+   :raises httk.core.crypto.SignatureAlgorithmUnavailable: If a seed's public key cannot be derived here.
+
+
+.. py:function:: remove_identity_key(selector, *, fingerprint = None)
+
+   Delete one non-default key of an identity's ring.
+
+   :param selector: A key selector (see :func:`resolve_identity_key`).
+   :param fingerprint: The full fingerprint a confirmation named; the selection must still be that key.
+   :return: The deleted key.
+   :raises ValueError: If the selector does not select exactly one key, the key is the
+       identity's default, or it is no longer the confirmed key.
+
+
+.. py:function:: identity_private_key(seed_path = None)
+
+   Return the local identity's private key, or ``None`` when no key was created.
+
+   Nothing here creates a key. An installation that never configured an
+   identity simply has none, and every caller treats that as *unsigned* rather
+   than as an error, which is what keeps a mixed deployment working. A seed of
+   the identity key store is read with every file check, a ring pair's seed
+   must match its public key, and a key that several identities' rings hold
+   is refused.
+
+   :param seed_path: Explicit seed path, or ``None`` to resolve the default identity's default key.
+   :return: The local private key, or no value when no key exists.
+   :raises ValueError: If the default is unresolvable, or a present seed is unreadable, unsafe or ambiguous.
+
+
+.. py:function:: identity_seed(seed_path = None)
+
+   Return the local identity's raw secret, or ``None`` when no key was created.
+
+   The raw secret is the 32-byte seed of an Ed25519 key and the 89-byte
+   secret of a composite key; :func:`identity_private_key` returns it with its
+   algorithm and is what new code uses.
+
+   :param seed_path: Explicit seed path, or ``None`` to resolve the default.
+   :return: The raw secret, or no value when no key exists.
+   :raises ValueError: If the default is unresolvable or a present seed is unreadable.
+
+
+.. py:function:: identity_public_key(seed_path = None)
+
+   Return the recorded local identity public key, or ``None``.
+
+   :param seed_path: Explicit seed path, or ``None`` to resolve the default.
+   :return: Encoded public key, or ``None`` when no identity exists.
+   :raises ValueError: If the default is unresolvable or a present seed is unreadable.
+   :raises httk.core.crypto.SignatureAlgorithmUnavailable: If this installation cannot derive the key.
+
+
+.. py:function:: local_public_keys()
+
+   Return every key of every configured identity's ring.
+
+   A legacy slot's key is derived from its seed (a legacy slot without a
+   seed is no member); a pair's key is read from its ``.pub`` file, so
+   verification trusts local keys without the composite backend, and the
+   seed is cross-checked only when it signs. Verify-only pairs are included;
+   an orphan pair (one that cannot be read as one key) is skipped and named
+   in a WARNING. A key file that is unsafe is an error rather than silently
+   narrowing trust.
+
+   :return: Canonical encoded public keys of the local operator identities' rings.
+   :raises ValueError: If a key file of a configured identity is unsafe, or a legacy seed is malformed.
+
+
+.. py:function:: signature_digest(document)
+
+   Return the domain-separated digest one identity signature covers.
+
+   The digest covers the whole document except the signature itself, in the
+   same canonical JSON every other httk document is hashed as, so the signing
+   key and the signed members travel together and neither can be swapped.
+
+   :param document: Document whose detached signature is being calculated.
+   :return: Domain-separated digest of the unsigned document.
+
+
+.. py:function:: sign_document(document, *, seed_path = None)
+
+   Return *document* with a detached identity signature, when one is possible.
+
+   Signing is optional by construction: a caller with no identity key returns
+   the document unchanged, and a verifier accepts an unsigned document. The
+   signature is attribution — it says which identity published this — and never
+   authorization: nothing is permitted because a document is signed.
+
+   An Ed25519 key signs :func:`signature_digest`; any other key signs the
+   domain tag followed by the canonical body itself, which the composite
+   pre-hashes with SHAKE256.
+
+   :param document: Document to copy and optionally sign.
+   :param seed_path: Explicit seed path (such as a selected key's
+       :attr:`IdentityKey.seed_path`), or ``None`` for the default identity's default key.
+   :return: Document with identity members when a local key exists.
+   :raises ValueError: If the default is unresolvable or a present seed is unreadable, unsafe or ambiguous.
+   :raises httk.core.crypto.SignatureAlgorithmUnavailable: If this installation cannot sign with the key.
+
+
+.. py:class:: DocumentSignature
+
+   Report what checking one document's optional identity signature established.
+
+   :param present: Whether the document carried a signature block.
+   :param valid: Whether the carried signature verified.
+   :param operator_key: Encoded key from the signature, when present.
+   :param reason: Explanation when the signature is absent or invalid.
+
+
+   .. py:attribute:: present
+      :type:  bool
+
+
+   .. py:attribute:: valid
+      :type:  bool
+
+
+   .. py:attribute:: operator_key
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: reason
+      :type:  str | None
+      :value: None
+
+
+
+.. py:function:: verify_document(document)
+
+   Check the optional identity signature of *document*.
+
+   An absent signature is reported as absent rather than as a failure, so a
+   document published by an installation without an identity key stays usable.
+   A signature that is present and does not verify is a failure: it is either
+   damaged or forged, and neither is something to act on. A signature whose
+   algorithm this installation cannot check is reported as present and not
+   valid, with the missing backend as the reason, rather than raised.
+
+   :param document: Document whose optional signature is checked.
+   :return: Signature presence and verification result.
+
+

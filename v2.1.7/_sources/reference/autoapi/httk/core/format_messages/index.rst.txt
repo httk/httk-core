@@ -1,0 +1,78 @@
+httk.core.format_messages
+=========================
+
+.. py:module:: httk.core.format_messages
+
+.. autoapi-nested-parse::
+
+   Standard messages for signed documents this httk cannot read or check.
+
+   Every reader of a versioned, signed httk document refuses what it does not
+   understand with the same three messages, so a document written by a newer httk,
+   or signed with an algorithm this installation cannot check, says so the same way
+   everywhere: an unsupported format version, an unsupported signature algorithm,
+   and a signature backend that is missing. The module is stdlib-only and imports
+   nothing from httk, so every httk distribution and every isolated bootstrap can
+   use it; :mod:`httk.core.crypto` raises the algorithm and backend messages itself.
+
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   httk.core.format_messages.unsupported_version_message
+   httk.core.format_messages.require_document_version
+   httk.core.format_messages.unsupported_signature_algorithm_message
+   httk.core.format_messages.missing_backend_message
+
+
+Module Contents
+---------------
+
+.. py:function:: unsupported_version_message(location, format_name, version, supported)
+
+   Return the message refusing one document of an unsupported version.
+
+   :param location: Where the document was read from, such as its path.
+   :param format_name: The document's format name, such as ``httk-seal``.
+   :param version: The version the document records, whatever its type.
+   :param supported: The versions this httk reads.
+   :return: The message, naming the newer-httk remedy for a higher version.
+
+
+.. py:function:: require_document_version(document, *, location, format_name, supported, version_member = 'format_version')
+
+   Return the version a document records, refusing one this httk cannot read.
+
+   Most documents record their version as ``format_version``; release records
+   use ``version``, which *version_member* selects. A boolean or other
+   non-integer version is unsupported, never coerced.
+
+   :param document: The parsed document.
+   :param location: Where the document was read from, for the message.
+   :param format_name: The document's format name, for the message.
+   :param supported: The versions this httk reads.
+   :param version_member: The member that records the version.
+   :return: The recorded, supported version.
+   :raises ValueError: If the version is absent, not an integer, or unsupported.
+
+
+.. py:function:: unsupported_signature_algorithm_message(name)
+
+   Return the message refusing a signature algorithm this httk does not know.
+
+   :param name: The algorithm name a key or document carries.
+   :return: The message, listing the algorithms this httk supports.
+
+
+.. py:function:: missing_backend_message(algorithm, *, operation = 'verifying')
+
+   Return the message for a known algorithm this installation cannot run.
+
+   :param algorithm: The signature algorithm that is unavailable.
+   :param operation: What needed it, such as ``verifying`` or ``signing with``.
+   :return: The message, naming the remedy and this installation's backend.
+
+

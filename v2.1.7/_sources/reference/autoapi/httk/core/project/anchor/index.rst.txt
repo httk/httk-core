@@ -1,0 +1,475 @@
+httk.core.project.anchor
+========================
+
+.. py:module:: httk.core.project.anchor
+
+.. autoapi-nested-parse::
+
+   The httk project anchor: the ``httk_project`` directory and its metadata.
+
+   A *project* is to a campaign what a Git repository is to a source tree: a
+   directory marked, at its root, by a small control directory that every command
+   discovers by walking upward from wherever it is run. Here that directory is
+   ``httk_project`` and its manifest is ``project.json``.
+
+   This module owns the anchor and nothing above it. It creates the control
+   directory, reads and validates ``project.json``, walks upward to discover the
+   nearest project, and manages the project's Ed25519 identity key and the trust
+   anchors a signed manifest is later checked against. It creates no workflow
+   workspace: that is an add-on a workflow installation layers on top of the
+   anchor, so the anchor stays useful to a core-only installation.
+
+   The on-disk format — the ``format`` and ``format_version`` members, the key
+   file names and modes, and the directory layout — is shared with *httk-workflow*
+   so its manifests and repair interoperate with core projects.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   httk.core.project.anchor.PROJECT_DIRECTORY
+   httk.core.project.anchor.PROJECT_FILE
+   httk.core.project.anchor.PUBLIC_KEY_PREFIX
+   httk.core.project.anchor.SIGNATURE_POLICY_MEMBER
+   httk.core.project.anchor.KEY_HISTORY_MEMBER
+   httk.core.project.anchor.KEY_FORMER
+   httk.core.project.anchor.KEY_REVOKED
+
+
+Exceptions
+----------
+
+.. autoapisummary::
+
+   httk.core.project.anchor.LegacyProjectError
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   httk.core.project.anchor.KeyHistoryEntry
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   httk.core.project.anchor.discover_project
+   httk.core.project.anchor.require_project
+   httk.core.project.anchor.read_project
+   httk.core.project.anchor.read_project_section
+   httk.core.project.anchor.write_project_section
+   httk.core.project.anchor.format_public_key
+   httk.core.project.anchor.parse_public_key
+   httk.core.project.anchor.canonical_public_key
+   httk.core.project.anchor.key_fingerprint
+   httk.core.project.anchor.project_public_key_path
+   httk.core.project.anchor.read_public_key_file
+   httk.core.project.anchor.pinned_project_key
+   httk.core.project.anchor.project_key_history
+   httk.core.project.anchor.project_continuity_keys
+   httk.core.project.anchor.revoked_project_keys
+   httk.core.project.anchor.without_revoked_keys
+   httk.core.project.anchor.trusted_project_keys
+   httk.core.project.anchor.pin_project_key
+   httk.core.project.anchor.trust_project_key
+   httk.core.project.anchor.project_seed_name
+   httk.core.project.anchor.accepted_signature_algorithms
+   httk.core.project.anchor.set_signature_policy
+   httk.core.project.anchor.initialize_project
+   httk.core.project.anchor.import_v1_project
+
+
+Module Contents
+---------------
+
+.. py:data:: PROJECT_DIRECTORY
+   :value: 'httk_project'
+
+
+.. py:data:: PROJECT_FILE
+   :value: 'project.json'
+
+
+.. py:data:: PUBLIC_KEY_PREFIX
+   :value: 'ed25519:'
+
+
+.. py:data:: SIGNATURE_POLICY_MEMBER
+   :value: 'accepted_signature_algorithms'
+
+
+.. py:data:: KEY_HISTORY_MEMBER
+   :value: 'key_history'
+
+
+.. py:data:: KEY_FORMER
+   :value: 'former'
+
+
+.. py:data:: KEY_REVOKED
+   :value: 'revoked'
+
+
+.. py:exception:: LegacyProjectError(message, *, root)
+
+   Bases: :py:obj:`ValueError`
+
+
+   Raised when discovery finds an httk v1 ``ht.project`` directory.
+
+   Carries the offending directory as :attr:`root` so a caller that
+   deliberately handles it (for example read-only verification of a v1
+   manifest) does not have to parse the message.
+
+   :param message: Diagnostic explaining the legacy project and its remedy.
+   :param root: Directory containing the legacy project marker.
+
+
+   .. py:attribute:: root
+
+
+.. py:function:: discover_project(start = None)
+
+   Find the nearest project root, or refuse a legacy one, at or above *start*.
+
+   Discovery walks from start and its parents, treating a file start as its
+   containing directory. If it finds a legacy ht.project marker, the exception
+   identifies the required remedy: run httk project import-v1 PATH.
+
+   :param start: Directory or file from which to begin the upward search, or None for the current directory.
+   :return: Nearest project root, or None when no marker is found.
+   :raises httk.core.project.LegacyProjectError: If discovery finds a v1 project marker.
+
+
+.. py:function:: require_project(start = None)
+
+   Return the nearest project root, refusing when there is none.
+
+   :param start: Directory or file from which to begin the upward search, or None for the current directory.
+   :return: Nearest project root.
+   :raises httk.core.project.LegacyProjectError: If discovery finds a v1 project marker.
+   :raises ValueError: If no project marker is found.
+
+
+.. py:function:: read_project(root)
+
+   Read and validate the ``project.json`` of the project rooted at *root*.
+
+   :param root: Project root whose manifest is read.
+   :return: Validated project metadata.
+   :raises ValueError: If the manifest is not an httk project manifest.
+
+
+.. py:function:: read_project_section(root, name)
+
+   Return one named object member of ``project.json``, empty when absent.
+
+   A *section* is a top-level member of the project manifest that some layer
+   above the anchor owns — the workflow workspace registry, a campaign map —
+   and reads and writes as a whole. The anchor does not interpret the member;
+   it only guarantees that what a caller stores under a name comes back as the
+   object it was, and refuses a member that some other writer has left as a
+   non-object so a caller never silently reads a scalar as a mapping.
+
+   :param root: Project root whose manifest is read.
+   :param name: Top-level manifest member to retrieve.
+   :return: A copy of the named object, or an empty object when absent.
+   :raises ValueError: If the named manifest member is not an object.
+
+
+.. py:function:: write_project_section(root, name, value)
+
+   Store one named object member of ``project.json`` and return the metadata.
+
+   The write is an ordinary read-modify-write of the validated manifest, so the
+   members the anchor owns are preserved untouched and only the named section is
+   replaced. The section must be a mapping; the anchor stores its members
+   verbatim without interpreting them.
+
+   :param root: Project root whose manifest is updated.
+   :param name: Top-level manifest member to replace.
+   :param value: Object members to store under the name.
+   :return: Updated project metadata.
+   :raises ValueError: If the named section is not a mapping.
+
+
+.. py:function:: format_public_key(raw)
+
+   Return the recorded representation of one raw public key.
+
+   The raw lengths of the supported algorithms differ (32 bytes for Ed25519,
+   2649 for ``mldsa87-ed448-shake256``), so the algorithm follows from the
+   length; new code formats a :class:`httk.core.crypto.PublicKey` with ``.text``.
+
+   :param raw: Raw public-key bytes to record.
+   :return: Canonical prefixed public-key text.
+   :raises ValueError: If the key has no supported length or is invalid.
+
+
+.. py:function:: parse_public_key(value)
+
+   Decode a recorded public key, accepting the bare base64 Ed25519 spelling too.
+
+   :param value: Public-key text to decode.
+   :return: Raw public-key bytes.
+   :raises ValueError: If the algorithm, encoding, or key length is invalid.
+
+
+.. py:function:: canonical_public_key(value)
+
+   Normalize any accepted public key spelling to the recorded one.
+
+   :param value: Accepted public-key text to normalize.
+   :return: Canonical prefixed public-key text.
+   :raises ValueError: If the public-key text is invalid.
+
+
+.. py:function:: key_fingerprint(value)
+
+   Return the stable display fingerprint of one public key.
+
+   Ed25519 fingerprints are ``sha256:`` of the raw key; other algorithms bind
+   the algorithm name into the digest (:attr:`httk.core.crypto.PublicKey.fingerprint`).
+
+   :param value: Public-key text whose fingerprint is calculated.
+   :return: Stable SHA-256 fingerprint text.
+   :raises ValueError: If the public-key text is invalid.
+
+
+.. py:function:: project_public_key_path(root)
+
+   Return where a project keeps its own signing key's public half.
+
+   :param root: Project root containing the anchor.
+   :return: Path to the project's public key file.
+
+
+.. py:function:: read_public_key_file(path)
+
+   Read one public-key file and return its recorded public key.
+
+   :param path: Public-key file to read.
+   :return: Canonical public-key text from the first line.
+   :raises ValueError: If the file cannot be read, is empty, or contains an invalid key.
+
+
+.. py:function:: pinned_project_key(metadata)
+
+   Return the project's own pinned public key, or None when absent.
+
+   :param metadata: Project metadata containing the optional public-key member.
+   :return: Canonical pinned key, or None when the metadata has no key.
+   :raises ValueError: If the pinned key is present but invalid.
+
+
+.. py:class:: KeyHistoryEntry
+
+   One earlier key of a project, as ``key_history`` records it.
+
+   :param key: The canonical public key text.
+   :param status: :data:`~httk.core.project.anchor.KEY_FORMER` (still part of the project's continuity) or
+       :data:`~httk.core.project.anchor.KEY_REVOKED`.
+   :param until: When the key stopped being the project's key, as ``YYYY-MM-DDTHH:MM:SSZ``.
+
+
+   .. py:attribute:: key
+      :type:  str
+
+
+   .. py:attribute:: status
+      :type:  str
+
+
+   .. py:attribute:: until
+      :type:  str
+
+
+   .. py:property:: fingerprint
+      :type: str
+
+
+      The key's ``sha256:`` fingerprint.
+
+
+   .. py:method:: as_mapping()
+
+      Return the entry as ``project.json`` records it.
+
+      :return: The ``key``, ``status`` and ``until`` members.
+
+
+
+.. py:function:: project_key_history(metadata)
+
+   Return the project's earlier keys, oldest first, as ``key_history`` records them.
+
+   Every entry is ``{key, status, until}`` with a canonical key, a status of
+   ``former`` or ``revoked`` and a UTC timestamp; no key appears twice, and
+   none is the pinned key.
+
+   :param metadata: Project metadata carrying the optional member.
+   :return: The validated entries; empty when the member is absent.
+   :raises ValueError: If the member is malformed.
+
+
+.. py:function:: project_continuity_keys(metadata)
+
+   Return the keys that sign as this project: the pinned key, then the ``former`` history keys.
+
+   Only these establish that the project signed a document. ``trusted_keys``,
+   an explicit anchor and the possession of a seed never do, and a
+   ``revoked`` key never does.
+
+   :param metadata: Project metadata.
+   :return: The canonical continuity keys, the pinned key first.
+   :raises ValueError: If the pinned key or ``key_history`` is malformed.
+
+
+.. py:function:: revoked_project_keys(metadata)
+
+   Return the project's revoked keys, which are never trust anchors nor continuity.
+
+   :param metadata: Project metadata.
+   :return: The canonical revoked keys.
+   :raises ValueError: If ``key_history`` is malformed.
+
+
+.. py:function:: without_revoked_keys(metadata, anchors)
+
+   Drop every trust anchor that names a revoked project key, by key text or ``sha256:`` fingerprint.
+
+   :param metadata: Project metadata whose revoked keys are dropped.
+   :param anchors: Trust anchors as key texts or ``sha256:`` fingerprints.
+   :return: The remaining anchors, in order.
+   :raises ValueError: If ``key_history`` is malformed.
+
+
+.. py:function:: trusted_project_keys(metadata)
+
+   Return every key *metadata* trusts: the project's own, its former ones, and any adopted one.
+
+   The pinned key of ``project.json`` is the trust anchor a manifest is checked
+   against, and the ``former`` keys of ``key_history`` stay anchors after a
+   rekey. ``trusted_keys`` carries the additional anchors an operator has
+   adopted deliberately — most often the legacy identities an imported *httk*
+   v1 project signed its old manifests with. A ``revoked`` key is never an
+   anchor, even when ``trusted_keys`` lists it.
+
+   :param metadata: Project metadata whose trust anchors are read.
+   :return: Unique canonical project and adopted trust anchors.
+   :raises ValueError: If trusted_keys is not a string array or contains an invalid key, or key_history is
+       malformed.
+
+
+.. py:function:: pin_project_key(root = None)
+
+   Adopt the project's current ``keys/project.pub`` as its trust anchor.
+
+   Pinning is always an explicit act. Verification trusts the key recorded in
+   ``project.json`` and never the key a manifest carries in its own header, so
+   adopting the key that is in the tree right now is exactly the decision an
+   operator has to make consciously for an older project that has no pin.
+   ``keys/project.pub`` keeps the project's original key forever, so a project
+   that has been rekeyed (whose ``key_history`` is not empty) is never pinned
+   to it.
+
+   :param root: Project root, or None to discover the nearest project.
+   :return: Updated project metadata.
+   :raises ValueError: If no project exists, its public key is invalid, or the project has a key history.
+
+
+.. py:function:: trust_project_key(root, key)
+
+   Adopt one further public key as a trust anchor of this project.
+
+   :param root: Project root, or None to discover the nearest project.
+   :param key: Public key to add to the project's trusted anchors.
+   :return: Updated project metadata.
+   :raises ValueError: If no project exists, the key is invalid or revoked, or trusted_keys is invalid.
+
+
+.. py:function:: project_seed_name(public_key)
+
+   Return the name, below ``httk_project/keys``, of the seed a ``project rekey`` writes for a key.
+
+   It is ``project~<fpr16>.seed``, where ``<fpr16>`` is the first 16 hex
+   digits of the key's ``sha256:`` fingerprint. The original key keeps its
+   released name, ``project.seed``.
+
+   :param public_key: The key's public key text.
+   :return: The seed file name.
+   :raises ValueError: If the key text is invalid.
+
+
+.. py:function:: accepted_signature_algorithms(metadata)
+
+   Return the project's accepted signature algorithms, or ``None`` when every one is accepted.
+
+   The ``accepted_signature_algorithms`` member of ``project.json`` is the
+   downgrade protection of a project: only signers whose algorithm it lists
+   count as trusted. Absent, every supported algorithm is accepted.
+
+   :param metadata: Project metadata carrying the optional member.
+   :return: The accepted algorithms in canonical order, or ``None`` when the member is absent.
+   :raises ValueError: If the member is not a nonempty array of supported algorithm names.
+
+
+.. py:function:: set_signature_policy(root, algorithms)
+
+   Record which signature algorithms count as trusted in this project.
+
+   The project's own pinned key must use an accepted algorithm, so a policy
+   can never make the project distrust itself; rotate the key first with
+   ``httk project rekey``. Enforcement belongs to the readers of the signed
+   formats.
+
+   :param root: Project root, or None to discover the nearest project.
+   :param algorithms: The accepted algorithm names.
+   :return: Updated project metadata.
+   :raises ValueError: If no project exists, a name is unsupported, the list is
+       empty, or the pinned project key's algorithm would not be accepted.
+
+
+.. py:function:: initialize_project(root, *, name, description = '', manifest_exclusions = (), algorithm = None)
+
+   Initialize the project anchor: its metadata, its key, and its remotes dir.
+
+   This creates only the anchor — ``httk_project`` with ``project.json``, the
+   project's signing key, and the ``remotes`` directory. The key uses
+   *algorithm*, or by default the composite ``mldsa87-ed448-shake256`` where
+   this installation supports it, otherwise Ed25519 with a WARNING. It creates no
+   workflow workspace; a workflow installation layers that on top of the anchor
+   so that a core-only installation still has a working project.
+
+   :param root: Directory in which to create the project anchor.
+   :param name: Human-readable project name.
+   :param description: Optional project description.
+   :param manifest_exclusions: Relative paths excluded from project manifests.
+   :param algorithm: Signature algorithm of the project key, ``default``, or ``None`` for the default.
+   :return: Newly written project metadata.
+   :raises httk.core.project.LegacyProjectError: If root contains a v1 project marker.
+   :raises httk.core.crypto.SignatureAlgorithmUnavailable: If an explicit algorithm cannot run here.
+
+
+.. py:function:: import_v1_project(root, *, source = None, name = None)
+
+   Create the project anchor from a legacy ``ht.project`` directory.
+
+   Only the anchor is created: the project's metadata and the adoption of the
+   legacy identities its old manifests were signed with. A workflow
+   installation adds the workspace and any queue import on top of this.
+
+   :param root: Directory in which to create the new project anchor.
+   :param source: Legacy project directory, or root/ht.project when omitted.
+   :param name: Optional replacement project name.
+   :return: Imported project metadata.
+   :raises FileNotFoundError: If the legacy project directory does not exist.
+
+
