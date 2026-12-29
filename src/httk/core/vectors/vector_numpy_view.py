@@ -127,7 +127,7 @@ class VectorNumpyView(VectorView, numpy.ndarray):
         instance._backend = backend
         return instance
 
-    def __array_ufunc__(self, ufunc: Any, method: str, *inputs: Any, **kwargs: Any) -> Any:
+    def __array_ufunc__(self, ufunc: Any, method: str, /, *inputs: Any, **kwargs: Any) -> Any:
         # Shed the view: operate on and return base-class ndarrays.
         shed_inputs = tuple(_shed(x) for x in inputs)
         kwargs = {key: _shed(value) for key, value in kwargs.items()}
